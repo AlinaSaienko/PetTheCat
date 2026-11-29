@@ -1,0 +1,156 @@
+<!doctype html><meta charset=utf-8><body style="margin:0;background:transparent"><div id=o></div><script>
+function rng(s){return function(){s|=0;s=s+0x6D2B79F5|0;let t=Math.imul(s^s>>>15,1|s);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+let UID=0;
+const star=(x,y,r,fill,cls='tw',delay=0)=>`<path d="M${x} ${y-r}Q${x+r*.18} ${y-r*.18} ${x+r} ${y}Q${x+r*.18} ${y+r*.18} ${x} ${y+r}Q${x-r*.18} ${y+r*.18} ${x-r} ${y}Q${x-r*.18} ${y-r*.18} ${x} ${y-r}Z" fill="${fill}"/>`;
+const stops=a=>a.map((c,i)=>`<stop offset="${(i/(a.length-1)).toFixed(2)}" stop-color="${c}"/>`).join('');
+function fluff(c,part){
+  const on=k=>!part||part===k;
+  const id='a'+(UID++), R=rng(c.seed||7);
+  /* one fuzzy silhouette: ears, round head, soft neck, wide pear-shaped body */
+  const P='M100 38Q117 38 129 43L149 25Q158 18 162 28L168 50Q176 68 177 94C179 124 192 158 192 192C192 230 152 240 100 240C48 240 8 230 8 192C8 158 21 124 23 94Q24 68 32 50L38 28Q42 18 51 25L71 43Q83 38 100 38Z';
+  /* tail lies along the floor in front of the body and curls up beside the left paw */
+  const T='M160 222C196 212 212 236 190 248C174 256 144 255 124 252C112 250 106 244 110 238';
+  let speck='', sky='';
+  if(c.crisp){
+    const SR=rng((c.seed||7)+11);
+    for(let i=0;i<170;i++){
+      const x=14+SR()*172,y=40+SR()*196,r=.35+SR()*.75;
+      sky+=`<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${r.toFixed(2)}" fill="${c.speck[i%c.speck.length]}" opacity="${(.55+SR()*.45).toFixed(2)}"/>`;
+    }
+    [[54,150,4.2],[140,176,3.6],[118,66,3],[36,206,3],[160,120,3.4],[86,214,2.6],[70,56,2.4]].forEach(a=>{
+      sky+=`<circle cx="${a[0]}" cy="${a[1]}" r="${a[2]*1.4}" fill="#fff" opacity=".22" filter="url(#${id}b2)"/>`+star(a[0],a[1],a[2],'#FFF6E0');
+    });
+  }
+  const n=c.nospeck||c.crisp?0:c.dark?640:380;
+  for(let i=0;i<n;i++){
+    const x=10+R()*182,y=8+R()*232,r=(c.dark?.35:.4)+R()*(c.dark?1.1:.9);
+    const col=c.speck[Math.floor(R()*c.speck.length)];
+    speck+=`<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${r.toFixed(2)}" fill="${col}" opacity="${(.35+R()*.6).toFixed(2)}"/>`;
+  }
+  let blots='';
+  (c.blots||[]).forEach(b=>{blots+=`<ellipse cx="${b[0]}" cy="${b[1]}" rx="${b[2]}" ry="${b[3]}" fill="${b[4]}" opacity="${b[5]||.75}"/>`});
+  const EY=98;
+  const eye=(x)=>{
+    let g='';const ER=rng((c.seed||7)+x);
+    for(let i=0;i<7;i++){const a=ER()*6.28,d=ER()*7;g+=`<circle cx="${(x+Math.cos(a)*d).toFixed(1)}" cy="${(EY+Math.sin(a)*d+3).toFixed(1)}" r="${(.5+ER()*.9).toFixed(2)}" fill="${['#FFD77A','#FFFFFF','#9FF0FF','#FF9EC4'][i%4]}" opacity=".85"/>`}
+    const er=c.dark?14.5:13, pr=c.dark?11:10;
+    return `<circle cx="${x}" cy="${EY}" r="${er+4}" fill="url(#${id}eg)" opacity=".45" filter="url(#${id}b4)"/>
+    <circle cx="${x}" cy="${EY}" r="${er}" fill="url(#${id}ring)"/>
+    <circle cx="${x}" cy="${EY}" r="${pr}" fill="url(#${id}pup)"/>${g}
+    <ellipse cx="${x-3.5}" cy="${EY-5}" rx="3.8" ry="2.6" fill="#fff" opacity=".9" transform="rotate(-25 ${x-3.5} ${EY-5})"/>
+    <circle cx="${x+4.5}" cy="${EY+5}" r="1.3" fill="#fff" opacity=".8"/>`;
+  };
+  const wh=`<g stroke="${c.whisker}" stroke-width=".9" stroke-linecap="round" fill="none" opacity=".75">
+    <path d="M62 118Q40 114 14 118"/><path d="M64 123Q42 124 18 132"/><path d="M138 118Q160 114 186 118"/><path d="M136 123Q158 124 182 132"/></g>`;
+  const paw=(x)=>{const pid=id+'p'+x;return `<radialGradient id="${pid}" gradientUnits="userSpaceOnUse" cx="${x-4}" cy="230" r="22">${stops([c.light,c.base,c.shade])}</radialGradient>
+    <ellipse cx="${x}" cy="246" rx="17" ry="3.6" fill="${c.shade}" opacity=".55" filter="url(#${id}b2)"/>
+    <g fill="url(#${pid})"><path d="M${x-13} 238C${x-14} 229 ${x-8} 225 ${x} 225C${x+8} 225 ${x+14} 229 ${x+13} 238Z"/>
+      <circle cx="${x-9}" cy="240.5" r="5.4"/><circle cx="${x}" cy="242" r="5.8"/><circle cx="${x+9}" cy="240.5" r="5.4"/></g>
+    <ellipse cx="${x-4}" cy="231" rx="6.5" ry="3" fill="#fff" opacity="${c.dark?.14:.42}" filter="url(#${id}b2)"/>
+    <g stroke="${c.toe}" stroke-width="1.3" stroke-linecap="round" fill="none" opacity="${c.dark?.8:.6}"><path d="M${x-4.6} 240.5Q${x-4.2} 243.5 ${x-4.6} 246"/><path d="M${x+4.6} 240.5Q${x+4.2} 243.5 ${x+4.6} 246"/></g>`};
+  return `<svg viewBox="-16 0 232 266" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="${c.name}">
+  <defs>
+    <linearGradient id="${id}bg" x1="0" y1="0" x2="0" y2="1">${stops(c.bg)}</linearGradient>
+    <radialGradient id="${id}g" gradientUnits="userSpaceOnUse" cx="84" cy="82" fx="76" fy="70" r="175">${stops([c.light,c.base,c.shade])}</radialGradient>
+    <radialGradient id="${id}paw" cx="42%" cy="30%" r="75%">${stops([c.light,c.base,c.shade])}</radialGradient>
+    <filter id="${id}b2" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="2"/></filter>
+    <linearGradient id="${id}tail" gradientUnits="userSpaceOnUse" x1="150" y1="0" x2="104" y2="0">${stops([c.shade,c.base,c.tailTip||c.light])}</linearGradient>
+    <linearGradient id="${id}ring" x1="0" y1="0" x2="1" y2="1">${stops(c.ring)}</linearGradient>
+    <radialGradient id="${id}eg">${stops([c.ring[0],c.ring[c.ring.length-1]])}</radialGradient>
+    <radialGradient id="${id}pup" cx="50%" cy="70%" r="65%">${stops(c.pupil)}</radialGradient>
+    <filter id="${id}fz" filterUnits="userSpaceOnUse" x="-60" y="-30" width="320" height="320"><feTurbulence type="fractalNoise" baseFrequency=".9" numOctaves="2" seed="${c.seed||3}"/><feDisplacementMap in="SourceGraphic" scale="${c.fuzz||7}"/></filter>
+    <filter id="${id}fz2" x="-20%" y="-20%" width="140%" height="140%"><feTurbulence type="fractalNoise" baseFrequency="1.1" numOctaves="2" seed="${(c.seed||3)+5}"/><feDisplacementMap in="SourceGraphic" scale="5"/></filter>
+    <filter id="${id}b12" x="-40%" y="-40%" width="180%" height="180%"><feGaussianBlur stdDeviation="12"/></filter>
+    <filter id="${id}b12u" filterUnits="userSpaceOnUse" x="-60" y="-30" width="320" height="320"><feGaussianBlur stdDeviation="12"/></filter>
+    <filter id="${id}b4" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="4"/></filter>
+    <filter id="${id}b9" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="9"/></filter>
+    <clipPath id="${id}cl"><path d="${P}"/></clipPath>
+  </defs>
+  
+  ${on("glow")&&c.halo?`<ellipse cx="100" cy="130" rx="96" ry="110" fill="${c.halo}" opacity=".55" filter="url(#${id}b12)"/>`:''}
+  
+  ${on("glow")?`<g opacity=".6" filter="url(#${id}b12u)"><path d="${T}" fill="none" stroke="${c.glow}" stroke-width="30" stroke-linecap="round"/></g>`:""}${on("glow")?`<g opacity=".6" filter="url(#${id}b12u)"><path d="${P}" fill="${c.glow}"/></g>`:""}
+  ${on("tail")?`<g filter="url(#${id}fz)">
+    <path d="${T}" fill="none" stroke="url(#${id}tail)" stroke-width="26" stroke-linecap="round"/>
+    <path d="${T}" fill="none" stroke="${c.shade}" stroke-width="10" stroke-linecap="round" opacity=".55" transform="translate(0 6)" filter="url(#${id}b4)"/>
+    <path d="${T}" fill="none" stroke="#fff" stroke-width="7" stroke-linecap="round" opacity="${c.dark?.1:.32}" transform="translate(0 -6)" filter="url(#${id}b4)"/>
+    
+  </g>`:""}
+  ${on("body")?`<g filter="url(#${id}fz)">
+    <path d="${P}" fill="url(#${id}g)"/>
+    <g clip-path="url(#${id}cl)"><g filter="url(#${id}b9)">${blots}</g>
+      <g filter="url(#${id}b12)">
+        <path d="${P}" fill="none" stroke="${c.shade}" stroke-width="34" opacity="${c.dark?.9:.7}"/>
+        <ellipse cx="100" cy="246" rx="96" ry="26" fill="${c.shade}" opacity=".75"/>
+        <ellipse cx="100" cy="150" rx="90" ry="10" fill="${c.shade}" opacity=".25"/>
+        <ellipse cx="100" cy="196" rx="48" ry="34" fill="${c.light}" opacity="${c.dark?.25:.55}"/>
+        <ellipse cx="80" cy="74" rx="46" ry="26" fill="#fff" opacity="${c.dark?.1:.4}"/>
+        <ellipse cx="186" cy="150" rx="8" ry="60" fill="${c.rim||'#fff'}" opacity="${c.dark?.18:.3}"/>
+      </g>${speck}</g>
+  </g>
+  ${sky?`<g clip-path="url(#${id}cl)">${sky}</g>`:''}
+  <path d="M40 34L46 28L64 44Z" fill="${c.inner}" opacity=".8" filter="url(#${id}b4)"/>
+  <path d="M160 34L154 28L136 44Z" fill="${c.inner}" opacity=".8" filter="url(#${id}b4)"/>
+  <g filter="url(#${id}fz2)">${paw(80)}${paw(120)}</g>
+  `:""}${on("eyes")?`${eye(70)}${eye(130)}`:""}${on("body")?`
+  <path d="M95.6 114.6Q100 112.6 104.4 114.6Q103.8 118.8 100 120Q96.2 118.8 95.6 114.6Z" fill="${part?(c.face||c.nose):c.nose}"/>
+  <path d="M100 120L100 122.2M94.2 121.6Q97.2 125.6 100 122.2Q102.8 125.6 105.8 121.6" fill="none" stroke="${part?(c.face||c.nose):(c.mouth||c.nose)}" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>
+  ${wh}
+  `:""}${part?'':(c.stars||[]).map((s,i)=>star(s[0],s[1],s[2],s[3])).join('')}
+  </svg>`;
+}
+
+const warmBg=['#F6B49C','#F7C9B6'];
+const A=[
+  {name:'Peach Puff',face:'#B8582E',toe:'#E07048',seed:11,bg:warmBg,base:'#FFB27D',light:'#FFD9B8',shade:'#F08A5A',glow:'#FFB27D',inner:'#FF8FA3',nose:'#F06A7A',whisker:'#FFE9D6',
+   ring:['#FFC86B','#FF8A5C','#FF6FA8'],pupil:['#8A4518','#3A1608','#170905'],speck:['#FFFFFF','#FFE6A6','#FF9C7A','#B5FFE0','#FFB4D8'],
+   blots:[[150,180,40,30,'#FFE08A',.6],[40,200,30,28,'#FF9DB8',.55]]},
+  {name:'Coral Ember',face:'#8F2410',toe:'#B8301A',seed:23,bg:warmBg,base:'#FF5E3A',light:'#FF9A6B',shade:'#E2401F',glow:'#FF6A3D',inner:'#FF9DB3',nose:'#FFB7A8',whisker:'#FFD9C7',
+   ring:['#FFE07A','#9FF5D4','#7EC8FF','#FF8ACB'],pupil:['#5A2A12','#1B0A06','#0A0403'],speck:['#FFD36A','#FFFFFF','#FF2E2E','#FFA2C2','#A8FFD8'],
+   blots:[[60,190,34,30,'#FF2F4F',.4],[150,90,30,24,'#FFB36B',.6]]},
+  {name:'Bubblegum',face:'#9A3F86',toe:'#C0609F',seed:37,bg:warmBg,base:'#F79AD7',light:'#FFD3F0',shade:'#D872C4',glow:'#F59AE0',inner:'#FF74A8',nose:'#E2557E',whisker:'#FFE6F7',
+   ring:['#FFB36B','#FF7A6B','#FFD27A'],pupil:['#7A3A14','#2C1006','#120604'],speck:['#FFFFFF','#FFE48A','#A5F6FF','#FFC0F2','#C9A7FF'],
+   blots:[[160,120,32,40,'#C9A7FF',.55],[50,80,28,22,'#FFC6A8',.55],[110,200,40,25,'#FFE38A',.4]]},
+  {name:'Mint Sherbet',face:'#3F8F72',toe:'#5FB896',seed:41,bg:warmBg,base:'#A8F0C6',light:'#E6FFF1',shade:'#7FD9B5',glow:'#9FF2D0',inner:'#FF9AB0',nose:'#F27A8E',whisker:'#FFFFFF',
+   ring:['#FFD06B','#FF8C5C','#F86FB0'],pupil:['#7A3A14','#2A1006','#100604'],speck:['#FFFFFF','#FFE48A','#FF9FC2','#6EE7B7','#FFC9A3'],
+   blots:[[50,170,38,40,'#FFE07A',.65],[155,190,36,34,'#FFB0C8',.6],[150,80,26,24,'#6FE0C0',.55]]},
+  {name:'Vanilla Cloud',face:'#A8857A',toe:'#D9B8AE',seed:53,bg:warmBg,base:'#FFEADB',light:'#FFFFFF',shade:'#D9AE9C',glow:'#EFB29C',halo:'#F3C9B8',rim:'#FFFFFF',inner:'#FFB3C1',nose:'#F58AA0',whisker:'#E8CFC6',
+   ring:['#FFB36B','#FF8A6B','#FF9CC6'],pupil:['#8A4518','#3A1608','#170905'],speck:['#FFC8A8','#FFB7CF','#B9F4E2','#FFE9A0','#FFFFFF'],
+   blots:[[60,150,22,14,'#FFC2CF',.55],[140,150,22,14,'#FFC2CF',.55],[100,210,50,24,'#FFDCC4',.5]]},
+  {name:'Stardust',crisp:true,fuzz:3.5,face:'#FF8FB8',toe:'#B48AF0',tailTip:'#8A5AD8',seed:97,dark:true,secret:true,bg:['#F4A58C','#F3BCA6'],base:'#4A1C82',light:'#8B5CD6',shade:'#1E0A3C',glow:'#9A5CF0',halo:'#E6C2FF',rim:'#FFB8F0',inner:'#E08AD8',nose:'#FF6B6B',whisker:'#FFE2C2',
+   ring:['#FFD36B','#FF8A5C','#FF5FB8','#7BE7FF','#B8FF9F'],pupil:['#6A2E12','#200C06','#0A0403'],speck:['#FFFFFF','#9FF0FF','#FFD36B','#FF9EC4','#B6A0FF','#FFFFFF'],
+   blots:[[56,176,34,30,'#C24FB0',.55],[150,96,28,22,'#3F6AE0',.45],[120,200,30,22,'#FF8AD0',.35]],
+   stars:[[22,40,7,'#FFF6D8'],[178,52,5,'#FFFFFF'],[190,150,6,'#FFE8A8'],[10,140,4,'#FFFFFF']]},
+];
+function glowBox(kind){
+  const id='gb'+(UID++);
+  const one=(dx,dy,s)=>`<g transform="translate(${dx} ${dy}) scale(${s})">
+    <ellipse cx="100" cy="186" rx="70" ry="9" fill="#7A3020" opacity=".18"/>
+    <path d="M48 70L58 40Q62 34 68 40L84 62Z" fill="url(#${id}e)"/><path d="M152 70L142 40Q138 34 132 40L116 62Z" fill="url(#${id}e)"/>
+    <path d="M56 64L62 46L74 60Z" fill="#FF9AC0" opacity=".8"/><path d="M144 64L138 46L126 60Z" fill="#FF9AC0" opacity=".8"/>
+    <rect x="40" y="94" width="120" height="88" rx="16" fill="url(#${id}f)"/>
+    <rect x="40" y="94" width="120" height="88" rx="16" fill="url(#${id}sh)"/>
+    <rect x="92" y="94" width="16" height="88" fill="#fff" opacity=".55"/>
+    <rect x="32" y="66" width="136" height="34" rx="14" fill="url(#${id}l)"/>
+    <rect x="92" y="66" width="16" height="34" fill="#fff" opacity=".7"/>
+    <ellipse cx="70" cy="76" rx="22" ry="5" fill="#fff" opacity=".55"/>
+    <path d="M100 66C88 50 74 52 78 62C80 68 92 68 100 66C108 68 120 68 122 62C126 52 112 50 100 66Z" fill="#fff" stroke="#FFD0E6" stroke-width="2"/>
+    <circle cx="66" cy="136" r="8" fill="#2A1420"/><circle cx="134" cy="136" r="8" fill="#2A1420"/>
+    <circle cx="64" cy="133" r="2.6" fill="#fff"/><circle cx="132" cy="133" r="2.6" fill="#fff"/>
+    <circle cx="66" cy="136" r="10" fill="none" stroke="#FFB36B" stroke-width="2" opacity=".9"/><circle cx="134" cy="136" r="10" fill="none" stroke="#FFB36B" stroke-width="2" opacity=".9"/>
+    <text x="100" y="166" text-anchor="middle" font-family="Fredoka,system-ui" font-weight="700" font-size="22" fill="#fff" opacity=".95">?</text>
+    ${Array.from({length:26},(_,i)=>{const R=rng(50+i);return `<circle cx="${(44+R()*112).toFixed(0)}" cy="${(98+R()*80).toFixed(0)}" r="${(.6+R()*1.2).toFixed(1)}" fill="${['#fff','#FFE48A','#B5FFE0','#FFC0F2'][i%4]}" opacity=".8"/>`}).join('')}
+  </g>`;
+  const defs=`<defs>
+    <linearGradient id="${id}f" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FFB08A"/><stop offset=".5" stop-color="#FF7FB8"/><stop offset="1" stop-color="#A57CFF"/></linearGradient>
+    <linearGradient id="${id}l" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#FFD3B0"/><stop offset=".5" stop-color="#FFB0D6"/><stop offset="1" stop-color="#C9B0FF"/></linearGradient>
+    <linearGradient id="${id}e" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFC9A8"/><stop offset="1" stop-color="#FF9AB8"/></linearGradient>
+    <linearGradient id="${id}sh" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#4A1060" stop-opacity=".25"/></linearGradient>
+    <radialGradient id="${id}g"><stop offset="0" stop-color="#FFF1C8" stop-opacity=".9"/><stop offset="1" stop-color="#FFF1C8" stop-opacity="0"/></radialGradient></defs>`;
+  const glow=kind==='sm'?'':`<ellipse cx="100" cy="118" rx="100" ry="90" fill="url(#${id}g)"/>`;
+  const body=kind==='stack'?one(-30,-2,.62)+one(70,-2,.62)+one(14,20,.78):one(0,0,1);
+  const sp=kind?'':[[20,40,7,'#fff'],[180,30,6,'#FFE48A'],[184,140,5,'#fff'],[14,150,5,'#FFC0F2']].map((s,i)=>star(s[0],s[1],s[2],s[3],'tw',i*.4)).join('');
+  return `<svg viewBox="0 0 200 200" xmlns="http://www.w3.org/2000/svg" style="width:100%;height:auto;display:block;overflow:visible">${defs}${glow}${body}${sp}</svg>`;
+}
+
+</script>

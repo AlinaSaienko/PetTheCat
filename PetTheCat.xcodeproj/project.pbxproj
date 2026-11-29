@@ -29,6 +29,13 @@
 		D0000000000000000000000D /* BoxScreens.swift in Sources */ = {isa = PBXBuildFile; fileRef = D0000000000000000000000C /* BoxScreens.swift */; };
 		D0000000000000000000000F /* CollectionView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D0000000000000000000000E /* CollectionView.swift */; };
 		E00000000000000000000002 /* PocketPurrTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E00000000000000000000001 /* PocketPurrTests.swift */; };
+		F2000000000000000000F001 /* GlowArt.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1000000000000000000F001 /* GlowArt.swift */; };
+		F2000000000000000000F002 /* GlowArt.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1000000000000000000F001 /* GlowArt.swift */; };
+		F2000000000000000000F003 /* Shop.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1000000000000000000F002 /* Shop.swift */; };
+		F2000000000000000000F004 /* Backend.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1000000000000000000F003 /* Backend.swift */; };
+		F2000000000000000000F005 /* ShopView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1000000000000000000F004 /* ShopView.swift */; };
+		F2000000000000000000F006 /* GlowArt.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = F1000000000000000000F005 /* GlowArt.xcassets */; };
+		F2000000000000000000F007 /* GlowArt.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = F1000000000000000000F005 /* GlowArt.xcassets */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -86,6 +93,12 @@
 		D00000000000000000000011 /* PetTheCatWidget.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = PetTheCatWidget.entitlements; sourceTree = "<group>"; };
 		E00000000000000000000001 /* PocketPurrTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PocketPurrTests.swift; sourceTree = "<group>"; };
 		E00000000000000000000003 /* PetTheCatTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = PetTheCatTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		F1000000000000000000F001 /* GlowArt.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GlowArt.swift; sourceTree = "<group>"; };
+		F1000000000000000000F002 /* Shop.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Shop.swift; sourceTree = "<group>"; };
+		F1000000000000000000F003 /* Backend.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Backend.swift; sourceTree = "<group>"; };
+		F1000000000000000000F004 /* ShopView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShopView.swift; sourceTree = "<group>"; };
+		F1000000000000000000F005 /* GlowArt.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = GlowArt.xcassets; sourceTree = "<group>"; };
+		F1000000000000000000F006 /* PocketPurr.storekit */ = {isa = PBXFileReference; lastKnownFileType = text; path = PocketPurr.storekit; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -117,6 +130,12 @@
 			isa = PBXGroup;
 			children = (
 				B1000000000000000000F001 /* CatArt.swift */,
+				F1000000000000000000F001 /* GlowArt.swift */,
+				F1000000000000000000F002 /* Shop.swift */,
+				F1000000000000000000F003 /* Backend.swift */,
+				F1000000000000000000F004 /* ShopView.swift */,
+				F1000000000000000000F005 /* GlowArt.xcassets */,
+				F1000000000000000000F006 /* PocketPurr.storekit */,
 				D00000000000000000000001 /* Catalog.swift */,
 				D00000000000000000000004 /* Outfits.swift */,
 				D00000000000000000000007 /* ArtRender.swift */,
@@ -271,6 +290,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				A10000000000000000000A01 /* Assets.xcassets in Resources */,
+				F2000000000000000000F006 /* GlowArt.xcassets in Resources */,
 				C1000000000000000000C001 /* PrivacyInfo.xcprivacy in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -280,6 +300,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				C1000000000000000000C002 /* PrivacyInfo.xcprivacy in Resources */,
+				F2000000000000000000F007 /* GlowArt.xcassets in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -308,6 +329,10 @@
 				D0000000000000000000000B /* CollectionStore.swift in Sources */,
 				D0000000000000000000000D /* BoxScreens.swift in Sources */,
 				D0000000000000000000000F /* CollectionView.swift in Sources */,
+				F2000000000000000000F001 /* GlowArt.swift in Sources */,
+				F2000000000000000000F003 /* Shop.swift in Sources */,
+				F2000000000000000000F004 /* Backend.swift in Sources */,
+				F2000000000000000000F005 /* ShopView.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -321,6 +346,7 @@
 				D00000000000000000000003 /* Catalog.swift in Sources */,
 				D00000000000000000000006 /* Outfits.swift in Sources */,
 				D00000000000000000000009 /* ArtRender.swift in Sources */,
+				F2000000000000000000F002 /* GlowArt.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -397,9 +423,10 @@
 				CLANG_ENABLE_MODULES = YES;
 				CODE_SIGN_ENTITLEMENTS = PetTheCat.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 3;
+				CURRENT_PROJECT_VERSION = 5;
 				DEVELOPMENT_TEAM = 9ZZNSQLLJT;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "PetTheCat-Info.plist";
 				INFOPLIST_KEY_CFBundleDisplayName = "Pocket Purr";
 				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
@@ -427,9 +454,10 @@
 				CLANG_ENABLE_MODULES = YES;
 				CODE_SIGN_ENTITLEMENTS = PetTheCat.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 3;
+				CURRENT_PROJECT_VERSION = 5;
 				DEVELOPMENT_TEAM = 9ZZNSQLLJT;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "PetTheCat-Info.plist";
 				INFOPLIST_KEY_CFBundleDisplayName = "Pocket Purr";
 				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
@@ -455,7 +483,7 @@
 				CLANG_ENABLE_MODULES = YES;
 				CODE_SIGN_ENTITLEMENTS = PetTheCatWidget/PetTheCatWidget.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 3;
+				CURRENT_PROJECT_VERSION = 5;
 				DEVELOPMENT_TEAM = 9ZZNSQLLJT;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = PetTheCatWidget/Info.plist;
@@ -486,7 +514,7 @@
 				CLANG_ENABLE_MODULES = YES;
 				CODE_SIGN_ENTITLEMENTS = PetTheCatWidget/PetTheCatWidget.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 3;
+				CURRENT_PROJECT_VERSION = 5;
 				DEVELOPMENT_TEAM = 9ZZNSQLLJT;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = PetTheCatWidget/Info.plist;

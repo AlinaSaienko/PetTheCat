@@ -1,0 +1,105 @@
+{
+  "identifier" : "5F1C2A7B",
+  "nonRenewingSubscriptions" : [],
+  "products" : [
+    {
+      "displayPrice" : "0.99",
+      "familyShareable" : false,
+      "internalID" : "6756000001",
+      "localizations" : [
+        {
+          "description" : "1 random cat from Glow Fluff",
+          "displayName" : "1 Glow box",
+          "locale" : "en_US"
+        }
+      ],
+      "productID" : "com.alinasaienko.PetTheCat.glowbox",
+      "referenceName" : "Glow box",
+      "type" : "Consumable"
+    },
+    {
+      "displayPrice" : "0.99",
+      "familyShareable" : false,
+      "internalID" : "6756000003",
+      "localizations" : [
+        {
+          "description" : "1 random cat from Wild Cubs",
+          "displayName" : "1 Cubs box",
+          "locale" : "en_US"
+        }
+      ],
+      "productID" : "com.alinasaienko.PetTheCat.cubsbox",
+      "referenceName" : "Cubs box",
+      "type" : "Consumable"
+    }
+  ],
+  "settings" : {
+    "_failTransactionsEnabled" : false,
+    "_locale" : "en_US",
+    "_storefront" : "USA",
+    "_storeKitErrors" : [],
+    "_timeRate" : 0
+  },
+  "subscriptionGroups" : [
+    {
+      "id" : "21560001",
+      "localizations" : [],
+      "name" : "Glow Pass",
+      "subscriptions" : [
+        {
+          "adHocOffers" : [],
+          "codeOffers" : [],
+          "displayPrice" : "3.99",
+          "familyShareable" : false,
+          "groupNumber" : 1,
+          "internalID" : "6756000002",
+          "introductoryOffer" : null,
+          "localizations" : [
+            {
+              "description" : "A Glow box every day for a week",
+              "displayName" : "Glow Pass",
+              "locale" : "en_US"
+            }
+          ],
+          "productID" : "com.alinasaienko.PetTheCat.glowpass.weekly",
+          "recurringSubscriptionPeriod" : "P1W",
+          "referenceName" : "Glow Pass weekly",
+          "subscriptionGroupID" : "21560001",
+          "type" : "RecurringSubscription"
+        }
+      ]
+    },
+    {
+      "id" : "21560002",
+      "localizations" : [],
+      "name" : "Cubs Pass",
+      "subscriptions" : [
+        {
+          "adHocOffers" : [],
+          "codeOffers" : [],
+          "displayPrice" : "3.99",
+          "familyShareable" : false,
+          "groupNumber" : 1,
+          "internalID" : "6756000004",
+          "introductoryOffer" : null,
+          "localizations" : [
+            {
+              "description" : "A Cubs box every day for a week",
+              "displayName" : "Cubs Pass",
+              "locale" : "en_US"
+            }
+          ],
+          "productID" : "com.alinasaienko.PetTheCat.cubspass.weekly",
+          "recurringSubscriptionPeriod" : "P1W",
+          "referenceName" : "Cubs Pass weekly",
+          "subscriptionGroupID" : "21560002",
+          "type" : "RecurringSubscription"
+        }
+      ]
+    }
+  ],
+  "version" : {
+    "major" : 4,
+    "minor" : 0
+  }
+}
