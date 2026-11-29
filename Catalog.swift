@@ -14,6 +14,8 @@ struct Series {
     /// free boxes drop once per local calendar day from `dropStart` to `dropEnd` (inclusive)
     let dropStart: DateComponents?
     let dropEnd: DateComponents?
+    /// paid series (Glow Fluff, Wild Cubs …): products, art and colours. nil for free series.
+    var paid: PaidInfo? = nil
 
     /// Weights out of 360: every basic cat 71, the secret cat 5 (= 1 in 72).
     func weight(_ id: String) -> Int { id == secret ? 5 : 71 }
@@ -53,6 +55,36 @@ struct Series {
     }
 }
 
+/// What a paid series sells and how its shop looks. Each paid series has its own single box and
+/// its own weekly pass (7 boxes, one a day). When it goes on sale is set in the backend
+/// (Supabase table series_sales, see SaleSchedule in Shop.swift), so a series can ship in a build early.
+struct PaidInfo {
+    /// consumable: 1 box
+    let boxID: String
+    /// auto-renewable weekly subscription: 7 boxes, one a day
+    let passID: String
+    /// "Glow" → "Glow box", "Glow Pass"
+    let short: String
+    /// image names in GlowArt.xcassets
+    let boxArt: String
+    let stackArt: String
+    /// under the series name in the shop ("6 glowing cats · 1 secret")
+    let tagline: String
+    /// SF Symbol shown next to its cats ("sparkle")
+    let mark: String
+    /// button / progress gradient, left to right
+    let colors: [UInt32]
+    /// shop hero and pop-up background, top to bottom
+    let scene: [UInt32]
+    /// links and checkmarks: light mode, dark mode
+    let accent: (light: UInt32, dark: UInt32)
+    /// on sale when the backend has never been reached (Glow Fluff: yes; later series: no)
+    let onSaleByDefault: Bool
+
+    var boxName: String { "\(short) box" }
+    var passName: String { "\(short) Pass" }
+}
+
 enum Catalog {
     static let classic = Series(id: "classic", name: "Classic", designs: Breed.classic.map(\.id),
                                 secret: nil, isFree: true, dropStart: nil, dropEnd: nil)
@@ -63,8 +95,38 @@ enum Catalog {
                                   dropStart: DateComponents(year: 2026, month: 12, day: 1),
                                   dropEnd: DateComponents(year: 2027, month: 1, day: 6))
 
+    /// Glow Fluff: paid boxes (1 box, or the weekly Glow Pass with a box a day). See Shop.swift.
+    static let glow = Series(id: "glow", name: "Glow Fluff", designs: Breed.glowFluff.map(\.id),
+                             secret: "stardust", isFree: false, dropStart: nil, dropEnd: nil,
+                             paid: PaidInfo(boxID: "com.alinasaienko.PetTheCat.glowbox",
+                                            passID: "com.alinasaienko.PetTheCat.glowpass.weekly",
+                                            short: "Glow", boxArt: "glow_box", stackArt: "glow_box_stack",
+                                            tagline: "6 glowing cats · 1 secret", mark: "sparkle",
+                                            colors: [0xFF8A5C, 0xF06BA8, 0xA36BFF], scene: [0xF7C3AE, 0xF29A80],
+                                            accent: (0x7B3FE4, 0xC3A2FF), onSaleByDefault: true))
+
+    /// Wild Cubs: anime big-cat babies, paid like Glow Fluff with its own box and Cubs Pass.
+    static let cubs = Series(id: "cubs", name: "Wild Cubs", designs: Breed.wildCubs.map(\.id),
+                             secret: "rose", isFree: false, dropStart: nil, dropEnd: nil,
+                             paid: PaidInfo(boxID: "com.alinasaienko.PetTheCat.cubsbox",
+                                            passID: "com.alinasaienko.PetTheCat.cubspass.weekly",
+                                            short: "Cubs", boxArt: "cubs_box", stackArt: "cubs_box_stack",
+                                            tagline: "6 wild cubs · 1 secret", mark: "pawprint.fill",
+                                            colors: [0xF7B54A, 0xE98A3A, 0xC2603A], scene: [0xF9E3BC, 0xEDBF86],
+                                            accent: (0xA8501A, 0xF4B26A), onSaleByDefault: false))
+
     /// the series that free boxes come from right now
     static let boxSeries = christmas
+
+    /// every series that comes in boxes
+    static let boxed: [Series] = [christmas, glow, cubs]
+
+    /// paid series in release order (add new ones at the end)
+    static let paid: [Series] = [glow, cubs]
+
+    static func series(id: String) -> Series? { boxed.first { $0.id == id } }
+
+    static func series(of id: String) -> Series? { boxed.first { $0.designs.contains(id) } }
 
     static func breed(_ id: String) -> Breed? { Breed.all.first { $0.id == id } }
 
@@ -79,13 +141,27 @@ enum Catalog {
         case "frost": return ["Brrr", "❄︎"]
         case "cocoa": return ["Mallow!"]
         case "midnight": return ["Twinkle purr!", "✦"]
+        case "peach": return ["Puff!", "Glow~"]
+        case "coral": return ["Sizzle purr!", "✦"]
+        case "bubblegum": return ["Pop!", "Bloop"]
+        case "mint": return ["Fresh!", "Glow~"]
+        case "vanilla": return ["Fluff~", "☁︎"]
+        case "stardust": return ["Sparkle purr!", "✦", "Twinkle~"]
+        case "tiger": return ["Rawr!", "Purr"]
+        case "lion": return ["Roar~", "☀︎"]
+        case "leopard": return ["Spotty purr!", "Mrrp"]
+        case "puma": return ["Mrrp?", "Purr"]
+        case "panther": return ["Prowl purr", "☾"]
+        case "rose": return ["Rawr ♥", "Love purr!", "✦"]
         default: return []
         }
     }
 
     /// short name for the series card ("Midnight Star" → "Midnight")
     static func shortName(_ id: String) -> String {
-        id == "midnight" ? "Midnight" : (breed(id)?.name ?? id)
+        if id == "midnight" { return "Midnight" }
+        if paid.contains(where: { $0.designs.contains(id) }), let name = breed(id)?.name { return String(name.split(separator: " ")[0]) }
+        return breed(id)?.name ?? id
     }
 }
 
@@ -108,6 +184,72 @@ struct CollectionData: Codable, Equatable {
     /// the cat from the last box (never the same one twice in a row)
     var lastOpened: String?
 
+    // Glow Fluff (paid boxes). All optional so older saved data still loads, and every one of them
+    // merges safely between devices (union / max), see CollectionStore.mergeFromCloud.
+    /// StoreKit transaction ids of single boxes already added
+    var glowBoxTx: [String]?
+    /// Glow Pass: subscription transaction id → how many of its daily boxes were added (up to 7)
+    var passBoxes: [String: Int]?
+    /// boxes given for testing / App Review
+    var glowGifts: Int?
+    /// Glow boxes opened so far
+    var glowOpened: Int?
+    var glowLastOpened: String?
+    /// the shop button shows a sparkle dot until the shop is opened once
+    var shopSeen: Bool?
+    /// random id sent with purchases, so the server can tie them to this player without an account
+    var playerID: String?
+
+    // Later paid series (Wild Cubs …), keyed by series id. Glow Fluff keeps its own fields above,
+    // so saved data from the Glow build still loads; use the per-series accessors below for both.
+    var paidBoxTx: [String: [String]]?
+    var paidPassBoxes: [String: [String: Int]]?
+    var paidGifts: [String: Int]?
+    var paidOpened: [String: Int]?
+    var paidLastOpened: [String: String]?
+    /// paid series whose shop tab has been opened (the shop button shows a dot for a new one)
+    var shopSeenSeries: [String]?
+
+    var glowEarned: Int { earned(Catalog.glow) }
+    var glowUnopened: Int { unopened(Catalog.glow) }
+
+    // MARK: Paid series (Glow Fluff uses its original fields)
+
+    private static func isGlow(_ s: Series) -> Bool { s.id == Catalog.glow.id }
+
+    func boxTx(_ s: Series) -> [String] { Self.isGlow(s) ? glowBoxTx ?? [] : paidBoxTx?[s.id] ?? [] }
+    func passBoxes(_ s: Series) -> [String: Int] { Self.isGlow(s) ? passBoxes ?? [:] : paidPassBoxes?[s.id] ?? [:] }
+    func gifts(_ s: Series) -> Int { Self.isGlow(s) ? glowGifts ?? 0 : paidGifts?[s.id] ?? 0 }
+    func openedBoxes(_ s: Series) -> Int { Self.isGlow(s) ? glowOpened ?? 0 : paidOpened?[s.id] ?? 0 }
+    func lastOpened(_ s: Series) -> String? { Self.isGlow(s) ? glowLastOpened : paidLastOpened?[s.id] }
+
+    mutating func setBoxTx(_ v: [String], _ s: Series) {
+        if Self.isGlow(s) { glowBoxTx = v } else { var m = paidBoxTx ?? [:]; m[s.id] = v; paidBoxTx = m }
+    }
+    mutating func setPassBoxes(_ v: [String: Int], _ s: Series) {
+        if Self.isGlow(s) { passBoxes = v } else { var m = paidPassBoxes ?? [:]; m[s.id] = v; paidPassBoxes = m }
+    }
+    mutating func setGifts(_ v: Int, _ s: Series) {
+        if Self.isGlow(s) { glowGifts = v } else { var m = paidGifts ?? [:]; m[s.id] = v; paidGifts = m }
+    }
+    mutating func setOpened(_ v: Int, last: String?, _ s: Series) {
+        if Self.isGlow(s) {
+            glowOpened = v; glowLastOpened = last
+        } else {
+            var m = paidOpened ?? [:]; m[s.id] = v; paidOpened = m
+            var l = paidLastOpened ?? [:]; l[s.id] = last; paidLastOpened = l
+        }
+    }
+
+    /// Boxes of a paid series earned: bought, from its pass, gifts, and a bonus for every 3rd copy of one of its cats
+    func earned(_ s: Series) -> Int {
+        let bought = boxTx(s).count
+        let pass = passBoxes(s).values.reduce(0, +)
+        let bonus = s.designs.reduce(0) { $0 + (owned[$1] ?? 0) / 3 }   // 3rd copy = bonus box
+        return bought + pass + gifts(s) + bonus
+    }
+    func unopened(_ s: Series) -> Int { max(0, earned(s) - openedBoxes(s)) }
+
     func count(_ id: String) -> Int { Catalog.isClassic(id) ? 1 : (owned[id] ?? 0) }
     func isOwned(_ id: String) -> Bool { count(id) > 0 }
 }
@@ -120,6 +262,13 @@ enum SharedCollection {
         FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: appGroup)?
             .appendingPathComponent("collection.json")
     }
+
+    /// The app's Light / Dark / System choice, shared so the widget can match it.
+    static let themeKey = "themeMode"
+    static var defaults: UserDefaults? { UserDefaults(suiteName: appGroup) }
+
+    /// "light", "dark" or "system"
+    static var theme: String { defaults?.string(forKey: themeKey) ?? "system" }
 
     static func load() -> CollectionData? {
         guard let url = fileURL, let data = try? Data(contentsOf: url) else { return nil }

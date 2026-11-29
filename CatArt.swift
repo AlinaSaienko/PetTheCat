@@ -43,7 +43,9 @@ struct Breed {
     var outfit: String? = nil
     /// inner-ear colour when it differs from the nose
     var inner: Color? = nil
-    var isBoxed: Bool { outfit != nil }
+    /// pre-rendered art: Glow Fluff and Wild Cubs (GlowArt.swift)
+    var glow: GlowLook? = nil
+    var isBoxed: Bool { outfit != nil || glow != nil }
 
     static let classic: [Breed] = [
         Breed(name: "British Blue", base: Color(hex: 0x9CA1B3), light: Color(hex: 0xD3D6E0), shade: Color(hex: 0x737A8F),
@@ -94,7 +96,7 @@ struct Breed {
     ]
 
     /// classic first, then the boxed series; the widget relies on this order
-    static let all: [Breed] = classic + christmas
+    static let all: [Breed] = classic + christmas + glowFluff + wildCubs
 }
 
 extension Color {
@@ -204,6 +206,7 @@ struct CatArt {
     var onDark = false
 
     func makeGeo(_ size: CGSize) -> Geo {
+        if breed.glow != nil { return glowGeo(size) }
         let w = size.width, h = size.height
         let u: CGFloat = placement == .widget ? min(w, h) * 0.78
             : placement == .thumb ? min(w, h) * 0.74 : min(w * 0.88, h * 0.55)
@@ -344,6 +347,7 @@ struct CatArt {
     // MARK: - Touch zones
 
     func zoneAt(_ p: CGPoint, _ g: Geo) -> Zone? {
+        if breed.glow != nil { return glowZoneAt(p, g) }
         // tail (skip the base hidden behind the body)
         let tc = tailCenter(g)
         for i in stride(from: 5, to: tc.count, by: 2) where hypot(p.x - tc[i].x, p.y - tc[i].y) < g.u * 0.08 {
@@ -387,6 +391,11 @@ struct CatArt {
     // MARK: - Cat
 
     func drawCat(_ ctx: GraphicsContext, _ size: CGSize) {
+        if let look = breed.glow {
+            drawGlowCat(ctx, size, look)
+            if !silhouette { drawVibesAndWords(ctx, makeGeo(size)) }
+            return
+        }
         let g = makeGeo(size)
         let b = breed
         let u = g.u, r = g.r, hx = g.hx, hy = g.hy
@@ -735,6 +744,17 @@ struct CatArt {
 
         // Outfit around the neck and on top of the head
         ArtRender.drawOutfit(b.outfit, layer: .top, in: ctx, geo: g, head: head, body: body)
+
+        drawVibesAndWords(ctx, g)
+    }
+
+    /// Cartoon "happy vibes" and the floating comic words, on top of any cat.
+    func drawVibesAndWords(_ ctx: GraphicsContext, _ g: Geo) {
+        let b = breed
+        let u = g.u, r = g.r, hx = g.hx, hy = g.hy
+        let it = intensity, irr = irritation
+        let lw = u * 0.013
+        func line(_ w: CGFloat) -> StrokeStyle { StrokeStyle(lineWidth: w, lineCap: .round, lineJoin: .round) }
 
         // Cartoon "happy vibes": zig-zags around him when he's really satisfied
         let joy = max(0, (it - 0.6) / 0.4) * (1 - irr)

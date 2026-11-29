@@ -121,6 +121,21 @@ extension CollectionData {
 
     static let copiesForBonus = 3
 
+    /// Records an opened Glow box.
+    mutating func recordGlowOpened(_ id: String) -> OpenedBox { recordPaidOpened(id, in: Catalog.glow) }
+
+    /// Records an opened box of a paid series. Its unopened boxes are worked out from what was earned
+    /// (see earned(_:)), so the bonus for a 3rd copy shows up there by itself.
+    mutating func recordPaidOpened(_ id: String, in s: Series) -> OpenedBox {
+        setOpened(openedBoxes(s) + 1, last: id, s)
+        opened += 1
+        let n = (owned[id] ?? 0) + 1
+        owned[id] = n
+        let bonus = n % Self.copiesForBonus == 0
+        let progress = bonus ? Self.copiesForBonus : n % Self.copiesForBonus
+        return OpenedBox(id: id, isDuplicate: n > 1, count: n, bonusEarned: bonus, duplicateProgress: progress)
+    }
+
     /// Records an opened box. The 3rd copy of the same cat (and the 6th, 9th …) gives a bonus box.
     mutating func recordOpened(_ id: String) -> OpenedBox {
         unopened = max(0, unopened - 1)
@@ -175,7 +190,18 @@ final class CollectionStore: ObservableObject {
 
     // MARK: Reading
 
+    /// free (Christmas) boxes
     var unopened: Int { data.unopened }
+    var glowUnopened: Int { data.glowUnopened }
+    /// boxes of every paid series waiting to be opened
+    var paidUnopened: Int { Catalog.paid.reduce(0) { $0 + data.unopened($1) } }
+    var totalUnopened: Int { data.unopened + paidUnopened }
+    func unopened(_ s: Series) -> Int { s.paid != nil ? data.unopened(s) : data.unopened }
+    /// the series whose box the gift button opens: free Christmas boxes first, then paid series in release order
+    var nextBoxSeries: Series {
+        if data.unopened > 0 { return series }
+        return Catalog.paid.first { data.unopened($0) > 0 } ?? series
+    }
     func count(_ id: String) -> Int { data.count(id) }
     func isOwned(_ id: String) -> Bool { data.isOwned(id) }
     func isNew(_ id: String) -> Bool { isOwned(id) && !data.seen.contains(id) }
@@ -186,6 +212,7 @@ final class CollectionStore: ObservableObject {
     var ownedBreeds: [Breed] { Breed.all.filter { isOwned($0.id) } }
 
     var foundInSeries: Int { series.designs.filter { isOwned($0) }.count }
+    func found(in s: Series) -> Int { s.designs.filter { isOwned($0) }.count }
 
     // MARK: Free boxes
 
@@ -198,7 +225,7 @@ final class CollectionStore: ObservableObject {
 
     /// The pop-up shows by itself at most once per day.
     func shouldShowPopupToday(now: Date = Date()) -> Bool {
-        data.unopened > 0 && data.lastPopupDay != schedule.dayKey(now)
+        totalUnopened > 0 && data.lastPopupDay != schedule.dayKey(now)
     }
 
     func markPopupShown(now: Date = Date()) {
@@ -210,6 +237,16 @@ final class CollectionStore: ObservableObject {
     typealias Opened = OpenedBox
 
     /// Opens one box: rolls, records the cat and handles duplicates (every 3rd one gives a bonus box).
+    func openBox(_ s: Series, forcing forced: String? = nil) -> Opened? {
+        guard s.paid != nil else { return openBox(forcing: forced) }
+        guard data.unopened(s) > 0 else { return nil }
+        let id = forced ?? BoxRoller.roll(s, after: data.lastOpened(s))
+        var d = data
+        let result = d.recordPaidOpened(id, in: s)
+        update(d)
+        return result
+    }
+
     func openBox(forcing forced: String? = nil) -> Opened? {
         guard data.unopened > 0 else { return nil }
         let id = forced ?? BoxRoller.roll(series, after: data.lastOpened)
@@ -224,6 +261,60 @@ final class CollectionStore: ObservableObject {
         var d = data
         d.unopened += 1
         update(d)
+    }
+
+    // MARK: Paid boxes (called by Shop)
+
+    /// Adds the box for a single-box purchase once, however often StoreKit reports it.
+    @discardableResult
+    func addBoughtBox(transactionID: String, series s: Series = Catalog.glow) -> Bool {
+        guard !data.boxTx(s).contains(transactionID) else { return false }
+        var d = data
+        d.setBoxTx(data.boxTx(s) + [transactionID], s)
+        update(d)
+        return true
+    }
+
+    /// Pass: makes sure `count` of this subscription period's daily boxes have been added.
+    func setPassBoxes(transactionID: String, count: Int, series s: Series = Catalog.glow) {
+        guard count > (data.passBoxes(s)[transactionID] ?? 0) else { return }
+        var d = data
+        var p = data.passBoxes(s)
+        p[transactionID] = count
+        d.setPassBoxes(p, s)
+        update(d)
+    }
+
+    func passBoxes(transactionID: String, series s: Series = Catalog.glow) -> Int { data.passBoxes(s)[transactionID] ?? 0 }
+
+    /// For App Review and QA: a paid box without paying (hold the shop button).
+    func giftBox(_ s: Series) {
+        var d = data
+        d.setGifts(data.gifts(s) + 1, s)
+        update(d)
+    }
+
+    func giftGlowBox() { giftBox(Catalog.glow) }
+
+    var shopSeen: Bool { data.shopSeen ?? false }
+    /// has the shop been opened since this series went on sale? (Glow Fluff counts as seen with the old flag)
+    func shopSeen(_ s: Series) -> Bool {
+        s.id == Catalog.glow.id ? shopSeen : (data.shopSeenSeries ?? []).contains(s.id)
+    }
+    func markShopSeen(_ list: [Series] = [Catalog.glow]) {
+        var d = data
+        d.shopSeen = true
+        d.shopSeenSeries = Array(Set(d.shopSeenSeries ?? []).union(list.map(\.id))).sorted()
+        update(d)
+    }
+
+    /// A random id for this player, made once and kept in iCloud with the collection.
+    var playerID: String {
+        if let id = data.playerID { return id }
+        var d = data
+        d.playerID = UUID().uuidString
+        update(d)
+        return d.playerID!
     }
 
     // MARK: Selection
@@ -273,6 +364,54 @@ final class CollectionStore: ObservableObject {
         d.duplicateProgress = max(d.duplicateProgress, remote.duplicateProgress)
         d.opened = max(d.opened, remote.opened)
         d.seen = Array(Set(d.seen).union(remote.seen)).sorted()
+        // Glow Fluff: purchases only ever add up, so union / max never loses or doubles a box
+        if remote.glowBoxTx != nil || d.glowBoxTx != nil {
+            d.glowBoxTx = Array(Set(d.glowBoxTx ?? []).union(remote.glowBoxTx ?? [])).sorted()
+        }
+        if let rp = remote.passBoxes {
+            var p = d.passBoxes ?? [:]
+            for (k, n) in rp { p[k] = max(p[k] ?? 0, n) }
+            d.passBoxes = p
+        }
+        if let g = remote.glowGifts { d.glowGifts = max(d.glowGifts ?? 0, g) }
+        if let o = remote.glowOpened, o > (d.glowOpened ?? 0) {
+            d.glowOpened = o
+            d.glowLastOpened = remote.glowLastOpened
+        }
+        if remote.shopSeen == true { d.shopSeen = true }
+        // later paid series: the same union / max, per series
+        if let r = remote.paidBoxTx {
+            var m = d.paidBoxTx ?? [:]
+            for (k, v) in r { m[k] = Array(Set(m[k] ?? []).union(v)).sorted() }
+            d.paidBoxTx = m
+        }
+        if let r = remote.paidPassBoxes {
+            var m = d.paidPassBoxes ?? [:]
+            for (k, v) in r {
+                var p = m[k] ?? [:]
+                for (t, n) in v { p[t] = max(p[t] ?? 0, n) }
+                m[k] = p
+            }
+            d.paidPassBoxes = m
+        }
+        if let r = remote.paidGifts {
+            var m = d.paidGifts ?? [:]
+            for (k, v) in r { m[k] = max(m[k] ?? 0, v) }
+            d.paidGifts = m
+        }
+        if let r = remote.paidOpened {
+            var m = d.paidOpened ?? [:], l = d.paidLastOpened ?? [:]
+            for (k, v) in r where v > (m[k] ?? 0) {
+                m[k] = v
+                l[k] = remote.paidLastOpened?[k]
+            }
+            d.paidOpened = m
+            d.paidLastOpened = l
+        }
+        if let r = remote.shopSeenSeries {
+            d.shopSeenSeries = Array(Set(d.shopSeenSeries ?? []).union(r)).sorted()
+        }
+        if d.playerID == nil { d.playerID = remote.playerID }
         update(d)
     }
 }

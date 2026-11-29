@@ -5,6 +5,7 @@ import Combine
 
 struct ContentView: View {
     @ObservedObject private var store = CollectionStore.shared
+    @ObservedObject private var schedule = SaleSchedule.shared
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.colorScheme) private var colorScheme
 
@@ -27,6 +28,7 @@ struct ContentView: View {
     @State private var words: [ComicWord] = []
     @State private var wordTimer: Double = 0
     @State private var chimeTimer: Double = 0
+    @State private var voiceTimer: Double = 0
 
     // Phase 2 screens
     @State private var showPopup = false
@@ -34,6 +36,9 @@ struct ContentView: View {
     @State private var showCollection = false
     @State private var showOdds = false
     @State private var themeOpen = false
+    @State private var showShop = false
+    /// which series the box pop-up and the opening screen are for
+    @State private var boxSeries: Series = Catalog.christmas
 
     private let timer = Timer.publish(every: 1.0 / 60.0, on: .main, in: .common).autoconnect()
     private let ink = Color(red: 0.28, green: 0.20, blue: 0.17)
@@ -118,6 +123,7 @@ struct ContentView: View {
                 }
                 if showPopup {
                     BoxPopupView(store: store,
+                                 series: boxSeries,
                                  onOpen: { showPopup = false; opening = true },
                                  onLater: { showPopup = false },
                                  onOdds: { showOdds = true })
@@ -133,8 +139,10 @@ struct ContentView: View {
         .onChange(of: scenePhase) { p in
             if p == .active { checkBoxes() }
         }
+        .onOpenURL { url in openLink(url) }
         .fullScreenCover(isPresented: $opening) {
             BoxOpeningView(store: store,
+                           series: boxSeries,
                            onPet: { id in store.select(id); opening = false },
                            onCollection: {
                                opening = false
@@ -145,9 +153,24 @@ struct ContentView: View {
         .fullScreenCover(isPresented: $showCollection) {
             CollectionView(store: store,
                            onPet: { id in store.select(id); showCollection = false },
-                           onClose: { showCollection = false })
+                           onClose: { showCollection = false },
+                           onShop: {
+                               showCollection = false
+                               DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) { showShop = true }
+                           })
         }
-        .sheet(isPresented: $showOdds) { OddsSheet(store: store) }
+        .fullScreenCover(isPresented: $showShop) {
+            ShopView(store: store,
+                     onOpenBox: { s in
+                         showShop = false
+                         boxSeries = s
+                         DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) {
+                             if store.unopened(s) > 0 { showPopup = true }
+                         }
+                     },
+                     onClose: { showShop = false })
+        }
+        .sheet(isPresented: $showOdds) { OddsSheet(store: store, series: boxSeries) }
     }
 
     // MARK: - Top bar: collection, hint, gift
@@ -176,7 +199,10 @@ struct ContentView: View {
                 .animation(.easeInOut(duration: 0.25), value: label)
             Spacer()
 
-            giftButton
+            VStack(spacing: 12) {
+                giftButton
+                shopButton
+            }
         }
         .padding(.horizontal, 18)
         .padding(.top, 8)
@@ -184,7 +210,12 @@ struct ContentView: View {
 
     private var giftButton: some View {
         Button {
-            if store.unopened > 0 { showPopup = true } else { showCollection = true }
+            if store.totalUnopened > 0 {
+                boxSeries = store.nextBoxSeries
+                showPopup = true
+            } else {
+                showCollection = true
+            }
         } label: {
             Image(systemName: "gift")
                 .font(.system(size: 21, weight: .semibold))
@@ -192,8 +223,8 @@ struct ContentView: View {
                 .frame(width: 48, height: 48)
                 .background(Circle().fill(Palette.chip))
                 .overlay(alignment: .topTrailing) {
-                    if store.unopened > 0 {
-                        Text("\(store.unopened)")
+                    if store.totalUnopened > 0 {
+                        Text("\(store.totalUnopened)")
                             .font(.system(size: 12, weight: .bold))
                             .foregroundColor(.white)
                             .padding(.horizontal, 5)
@@ -209,7 +240,38 @@ struct ContentView: View {
             store.grantBox()
             purr.tapHaptic(0.8)
         })
-        .accessibilityLabel(store.unopened > 0 ? "Surprise boxes: \(store.unopened) unopened" : "Surprise boxes: none right now")
+        .accessibilityLabel(store.totalUnopened > 0 ? "Surprise boxes: \(store.totalUnopened) unopened" : "Surprise boxes: none right now")
+    }
+
+    /// Box shop (Glow Fluff). A sparkle dot until it has been opened once.
+    private var shopButton: some View {
+        Button { showShop = true } label: {
+            ShopBagIcon()
+                .stroke(Palette.giftIcon, style: StrokeStyle(lineWidth: 2.2, lineCap: .round, lineJoin: .round))
+                .frame(width: 22, height: 22)
+                .frame(width: 48, height: 48)
+                .background(Circle().fill(Palette.chip))
+                .overlay(alignment: .topTrailing) {
+                    if newInShop {
+                        Circle()
+                            .fill(LinearGradient(colors: [Color(hex: 0xFF8AD0), Color(hex: 0xA36BFF)], startPoint: .top, endPoint: .bottom))
+                            .frame(width: 12, height: 12)
+                            .overlay(Circle().stroke(Palette.cream, lineWidth: 2))
+                            .offset(x: 1, y: -1)
+                    }
+                }
+        }
+        // Hold for 2 seconds to get a box of every series in the shop without paying (for App Review and testing).
+        .simultaneousGesture(LongPressGesture(minimumDuration: 2).onEnded { _ in
+            for s in schedule.shopSeries() { store.giftBox(s) }
+            purr.tapHaptic(0.8)
+        })
+        .accessibilityLabel(newInShop ? "Box shop, new cats" : "Box shop")
+    }
+
+    /// a series on sale whose shop hasn't been opened yet
+    private var newInShop: Bool {
+        schedule.shopSeries().contains { schedule.isOnSale($0) && !store.shopSeen($0) }
     }
 
     // MARK: - Picker: owned cats only
@@ -228,7 +290,7 @@ struct ContentView: View {
                                     .frame(width: 22, height: 22)
                                     .overlay(Circle().stroke(Palette.chipInk.opacity(0.15), lineWidth: 1))
                                 Text(b.name).font(.system(size: 16))
-                                if b.isBoxed { SnowflakeMark() }
+                                if let s = Catalog.series(of: b.id), s.paid != nil { SeriesMark(series: s) } else if b.isBoxed { SnowflakeMark() }
                             }
                             .padding(.leading, 14)
                             .padding(.trailing, 18)
@@ -245,7 +307,7 @@ struct ContentView: View {
                             .foregroundColor(Palette.chipInk)
                         }
                         .id(b.id)
-                        .accessibilityLabel(b.name + (b.isBoxed ? ", Christmas" : "") + (isNew ? ", new" : ""))
+                        .accessibilityLabel(b.name + (b.isBoxed ? ", " + (Catalog.series(of: b.id)?.name ?? "") : "") + (isNew ? ", new" : ""))
                         .accessibilityAddTraits(selected ? .isSelected : [])
                     }
                 }
@@ -270,6 +332,9 @@ struct ContentView: View {
         case "midnight":
             return AnyShapeStyle(LinearGradient(colors: [Color(hex: 0x1E2547), Color(hex: 0x9B7BFF)], startPoint: .top, endPoint: .bottom))
         default:
+            if let look = b.glow {
+                return AnyShapeStyle(RadialGradient(colors: look.chip, center: UnitPoint(x: 0.35, y: 0.3), startRadius: 0, endRadius: 14))
+            }
             let two = b.pattern == .tabby || b.pattern == .points
             return AnyShapeStyle(LinearGradient(colors: [b.base, two ? b.mark : b.base], startPoint: .top, endPoint: .bottom))
         }
@@ -279,9 +344,39 @@ struct ContentView: View {
 
     private func checkBoxes() {
         store.refreshFreeBoxes()
-        if store.shouldShowPopupToday() && !opening && !showCollection {
+        Task {
+            await SaleSchedule.shared.refresh()   // which paid series are on sale (set in the backend)
+            await Shop.shared.refresh()       // pass daily boxes, unfinished purchases
+            if store.shouldShowPopupToday() && !opening && !showCollection && !showShop {
+                store.markPopupShown()
+                boxSeries = store.nextBoxSeries
+                showPopup = true
+            }
+        }
+    }
+
+    /// pocketpurr://christmas (the App Store in-app event link) and pocketpurr://box
+    /// open the surprise box pop-up, or My cats when there is no box to open.
+    private func openLink(_ url: URL) {
+        guard url.scheme?.lowercased() == "pocketpurr" else { return }
+        themeOpen = false
+        showOdds = false
+        guard !opening else { return }
+        store.refreshFreeBoxes()
+        if ["glow", "cubs", "shop"].contains(url.host?.lowercased() ?? "") {   // pocketpurr://glow, pocketpurr://cubs
+            showPopup = false
+            showCollection = false
+            showShop = true
+            return
+        }
+        if store.unopened > 0 {
+            boxSeries = Catalog.christmas
             store.markPopupShown()
+            showCollection = false
             showPopup = true
+        } else {
+            showPopup = false
+            showCollection = true
         }
     }
 
@@ -338,10 +433,19 @@ struct ContentView: View {
         words.removeAll { $0.age >= $0.life }
 
         wordTimer -= dt
+        voiceTimer -= dt
         guard wordTimer <= 0, words.count < 14 else { return }
         let annoyed = (touching && zone?.disliked == true) || irritation > 0.4
         if touching && annoyed {
-            addWord(["Mew?!", "Mew!", "Mrrow!", "Hss!", "Mew?!", "😾", "🙀"].randomElement()!, angry: true)
+            // a meow or hiss at most about every 1.5 s, angry faces in between
+            if voiceTimer <= 0 {
+                let sound = complaint()
+                purr.say(sound, cat: breed.id)
+                addWord(sound.word, angry: true)
+                voiceTimer = 1.0
+            } else {
+                addWord(["😾", "🙀", "😾"].randomElement()!, angry: true)
+            }
             wordTimer = 0.75
         } else if intensity > 0.2 && (touching || intensity > 0.5) {
             let special = Catalog.specialWords(breed.id)
@@ -350,6 +454,23 @@ struct ContentView: View {
                 : ["Purr", "Purrr", "Prrr", "Purr~", "Mrrr", "Purr", "♥", "😻", "😽", "😺"].randomElement()!
             addWord(text, angry: false)
             wordTimer = max(0.2, 0.6 - 0.4 * Double(intensity))
+        }
+    }
+
+    /// what the cat says when you scratch where he doesn't like it
+    private func complaint() -> CatSound {
+        let r = Double.random(in: 0...1)
+        switch zone {
+        case .tail:    // he hates it: a surprised mew, then hissing
+            if irritation > 0.3 { return r < 0.5 ? .hiss : (r < 0.8 ? .spit : .shh) }
+            return r < 0.6 ? .mewQuestion : .hiss
+        case .belly:   // grumbles first, shushes you when it goes on
+            if irritation > 0.5 { return r < 0.6 ? .shh : .mrrow }
+            return r < 0.5 ? .mrrow : .mew
+        case .paws:
+            return r < 0.6 ? .mew : .mewQuestion
+        default:       // petted too much somewhere he likes
+            return r < 0.5 ? .mrrow : .shh
         }
     }
 

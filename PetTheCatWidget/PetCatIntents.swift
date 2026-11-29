@@ -8,6 +8,10 @@ enum CatBreed: String, AppEnum, CaseIterable {
     case britishBlue, siamese, gingerTabby, black, white, greyTabby
     // Christmas Series (shown as a silhouette until found in a box)
     case gingerbread, reindeer, elf, frost, cocoa, midnightStar
+    // Glow Fluff (also a silhouette until found)
+    case peachPuff, coralEmber, bubblegum, mintSherbet, vanillaCloud, stardust
+    // Wild Cubs (also a silhouette until found)
+    case tora, sunny, dotty, mocha, shadow, rose
 
     static let typeDisplayRepresentation: TypeDisplayRepresentation = "Cat"
     static let caseDisplayRepresentations: [CatBreed: DisplayRepresentation] = [
@@ -22,7 +26,19 @@ enum CatBreed: String, AppEnum, CaseIterable {
         .elf: "Elf",
         .frost: "Frost",
         .cocoa: "Cocoa",
-        .midnightStar: "Midnight Star"
+        .midnightStar: "Midnight Star",
+        .peachPuff: "Peach Puff",
+        .coralEmber: "Coral Ember",
+        .bubblegum: "Bubblegum",
+        .mintSherbet: "Mint Sherbet",
+        .vanillaCloud: "Vanilla Cloud",
+        .stardust: "Stardust",
+        .tora: "Tora",
+        .sunny: "Sunny",
+        .dotty: "Dotty",
+        .mocha: "Mocha",
+        .shadow: "Shadow",
+        .rose: "Rosé"
     ]
 
     /// index into Breed.all
@@ -33,8 +49,23 @@ struct SelectCatIntent: WidgetConfigurationIntent {
     static let title: LocalizedStringResource = "Choose your cat"
     static let description = IntentDescription("Pick which cat lives on your Home Screen.")
 
-    @Parameter(title: "Cat", default: .britishBlue)
+    @Parameter(title: "Cat", default: .britishBlue, optionsProvider: OwnedCatOptions())
     var cat: CatBreed
+}
+
+/// The widget's cat list: every Classic cat, plus only the Christmas cats the player has found.
+/// Reads the collection the app saves in the App Group; before that exists, only Classic cats show.
+struct OwnedCatOptions: DynamicOptionsProvider {
+    func results() async throws -> [CatBreed] {
+        let data = SharedCollection.load()
+        return CatBreed.allCases.filter { cat in
+            let breed = Breed.all[min(cat.index, Breed.all.count - 1)]
+            guard breed.isBoxed else { return true }
+            return data?.isOwned(breed.id) ?? false
+        }
+    }
+
+    func defaultResult() async -> CatBreed? { .britishBlue }
 }
 
 // MARK: - Tapping the cat in the widget

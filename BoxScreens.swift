@@ -69,13 +69,73 @@ struct CatThumb: View {
 
 struct BoxArtView: View {
     var side: CGFloat
+    var series: Series = Catalog.christmas
     var body: some View {
-        Canvas { ctx, size in
-            ArtRender.drawBox(in: ctx, origin: .zero, side: min(size.width, size.height))
+        if let paid = series.paid {
+            Image(paid.boxArt)
+                .resizable()
+                .scaledToFit()
+                .frame(width: side, height: side)
+                .accessibilityLabel("\(series.name) surprise box")
+        } else {
+            Canvas { ctx, size in
+                ArtRender.drawBox(in: ctx, origin: .zero, side: min(size.width, size.height))
+            }
+            .frame(width: side, height: side)
+            .accessibilityLabel("Christmas Series surprise box")
         }
-        .frame(width: side, height: side)
-        .accessibilityLabel("Christmas Series surprise box")
     }
+}
+
+/// Small sparkle shown next to Glow Fluff cats (like the snowflake for Christmas cats).
+struct GlowMark: View {
+    var size: CGFloat = 13
+    var body: some View {
+        Image(systemName: "sparkle")
+            .font(.system(size: size, weight: .bold))
+            .foregroundStyle(LinearGradient(colors: [Color(hex: 0xFF8A5C), Color(hex: 0xB06BFF)], startPoint: .top, endPoint: .bottom))
+            .accessibilityHidden(true)
+    }
+}
+
+/// The mark shown next to a paid series' cats (sparkle for Glow Fluff, paw for Wild Cubs).
+struct SeriesMark: View {
+    var series: Series
+    var size: CGFloat = 13
+    var body: some View {
+        if series.id == Catalog.glow.id {
+            GlowMark(size: size)
+        } else if let p = series.paid {
+            Image(systemName: p.mark)
+                .font(.system(size: size, weight: .bold))
+                .foregroundStyle(LinearGradient(colors: p.colors.map { Color(hex: $0) }, startPoint: .top, endPoint: .bottom))
+                .accessibilityHidden(true)
+        }
+    }
+}
+
+/// Colours of a paid series (Glow Fluff: peach → violet; Wild Cubs: amber → rust).
+extension Series {
+    var gradient: LinearGradient {
+        guard let p = paid else { return GlowStyle.gradient }
+        return LinearGradient(colors: p.colors.map { Color(hex: $0) }, startPoint: .leading, endPoint: .trailing)
+    }
+    var scene: LinearGradient {
+        guard let p = paid else { return GlowStyle.scene }
+        return LinearGradient(colors: p.scene.map { Color(hex: $0) }, startPoint: .top, endPoint: .bottom)
+    }
+    var accent: Color {
+        guard let p = paid else { return GlowStyle.violet }
+        return Color.dynamic(p.accent.light, p.accent.dark)
+    }
+}
+
+/// Peach → violet, used by the Glow Fluff buttons and pass.
+enum GlowStyle {
+    static let gradient = LinearGradient(colors: [Color(hex: 0xFF8A5C), Color(hex: 0xF06BA8), Color(hex: 0xA36BFF)],
+                                         startPoint: .leading, endPoint: .trailing)
+    static let scene = LinearGradient(colors: [Color(hex: 0xF7C3AE), Color(hex: 0xF29A80)], startPoint: .top, endPoint: .bottom)
+    static let violet = Color.dynamic(0x7B3FE4, 0xC3A2FF)
 }
 
 struct SnowflakeMark: View {
@@ -91,12 +151,13 @@ struct SnowflakeMark: View {
 /// 6 slots: found cats in colour, missing ones as silhouettes, the secret one as "?".
 struct SeriesCardView: View {
     @ObservedObject var store: CollectionStore
+    var series: Series = Catalog.christmas
 
     var body: some View {
         HStack(spacing: 0) {
-            ForEach(store.series.designs, id: \.self) { id in
+            ForEach(series.designs, id: \.self) { id in
                 let has = store.isOwned(id)
-                let hidden = id == store.series.secret && !has
+                let hidden = id == series.secret && !has
                 VStack(spacing: 4) {
                     ZStack {
                         Circle().fill(hidden ? Palette.secretBg : Palette.slot)
@@ -121,7 +182,7 @@ struct SeriesCardView: View {
             }
         }
         .accessibilityElement(children: .contain)
-        .accessibilityLabel("Christmas Series: 6 cats")
+        .accessibilityLabel("\(series.name): \(series.designs.count) cats")
     }
 }
 
@@ -151,8 +212,9 @@ struct Wobble: ViewModifier {
 
 struct BoxPopupView: View {
     @ObservedObject var store: CollectionStore
+    var series: Series = Catalog.christmas
     var title: String? = nil
-    var subtitle = "1 of 6 Christmas cats inside"
+    var subtitle: String? = nil
     var onOpen: () -> Void
     var onLater: () -> Void
     var onOdds: () -> Void
@@ -165,6 +227,21 @@ struct BoxPopupView: View {
                 .accessibilityHidden(true)
 
             VStack(spacing: 12) {
+                Group {
+                if paid {
+                    ZStack {
+                        Rectangle().fill(series.scene)
+                        Canvas { ctx, size in
+                            let k = size.width / 330
+                            for (x, y, r, c) in [(40.0, 40.0, 6.0, 0xFFFFFF), (90, 46, 4, 0xFFFFFF), (290, 34, 5, 0xFFE48A),
+                                                 (252, 70, 3, 0xFFFFFF), (60, 170, 4, 0xFFC0F2), (300, 150, 5, 0xFFFFFF)] as [(CGFloat, CGFloat, CGFloat, UInt32)] {
+                                ctx.fill(ArtRender.sparkle(CGPoint(x: x * k, y: y * k), r * k), with: .color(Color(hex: c).opacity(0.9)))
+                            }
+                        }
+                        BoxArtView(side: 190, series: series)
+                            .modifier(Wobble(degrees: 4, period: 1.6))
+                    }
+                } else {
                 ZStack(alignment: .bottom) {
                     RoundedRectangle(cornerRadius: 20).fill(Palette.snowScene)
                     Canvas { ctx, size in
@@ -185,22 +262,24 @@ struct BoxPopupView: View {
                         .modifier(Wobble(degrees: 4, period: 1.6))
                         .padding(.bottom, 10)
                 }
+                }
+                }
                 .frame(height: 210)
                 .clipShape(RoundedRectangle(cornerRadius: 20))
 
-                Text(title ?? (store.unopened > 1 ? "\(store.unopened) Christmas boxes arrived" : "A Christmas box arrived"))
+                Text(title ?? defaultTitle)
                     .font(.system(size: 27, weight: .heavy))
                     .multilineTextAlignment(.center)
                     .foregroundColor(Palette.ink)
                     .padding(.top, 4)
                     .accessibilityAddTraits(.isHeader)
-                Text(subtitle)
+                Text(subtitle ?? "1 of \(series.designs.count) \(paid ? series.name : "Christmas") cats inside")
                     .font(.system(size: 15))
                     .multilineTextAlignment(.center)
                     .foregroundColor(Palette.muted)
                     .padding(.top, -6)
 
-                SeriesCardView(store: store)
+                SeriesCardView(store: store, series: series)
                     .padding(.vertical, 4)
 
                 Button(action: onOpen) {
@@ -208,7 +287,7 @@ struct BoxPopupView: View {
                         .font(.system(size: 17, weight: .heavy))
                         .foregroundColor(.white)
                         .frame(maxWidth: .infinity, minHeight: 54)
-                        .background(Capsule().fill(Palette.red))
+                        .background(Capsule().fill(paid ? AnyShapeStyle(series.gradient) : AnyShapeStyle(Palette.red)))
                 }
                 HStack {
                     Button(action: onLater) {
@@ -230,12 +309,21 @@ struct BoxPopupView: View {
             .accessibilityAddTraits(.isModal)
         }
     }
+
+    private var paid: Bool { series.paid != nil }
+
+    private var defaultTitle: String {
+        let n = store.unopened(series)
+        if let p = series.paid { return n > 1 ? "\(n) \(p.boxName)es are here" : "Your \(p.boxName) is here" }
+        return n > 1 ? "\(n) Christmas boxes arrived" : "A Christmas box arrived"
+    }
 }
 
 // MARK: - 3 · Opening the box, then the reveal
 
 struct BoxOpeningView: View {
     @ObservedObject var store: CollectionStore
+    var series: Series = Catalog.christmas
     var onPet: (String) -> Void
     var onCollection: () -> Void
     var onClose: () -> Void
@@ -248,7 +336,7 @@ struct BoxOpeningView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     private let purr = Purr.shared
 
-    private var secret: Bool { result.map { store.series.rarity($0.id) == .secret } ?? false }
+    private var secret: Bool { result.map { series.rarity($0.id) == .secret } ?? false }
     private var name: String { result.flatMap { Catalog.breed($0.id)?.name } ?? "" }
 
     private var background: Color { result == nil ? Palette.plum : secret ? Palette.night : Palette.cream }
@@ -276,6 +364,7 @@ struct BoxOpeningView: View {
         .overlay {
             if showBonus {
                 BoxPopupView(store: store,
+                             series: series,
                              title: "Bonus box!",
                              subtitle: "That's your 3rd \(name) — here's a free box",
                              onOpen: {
@@ -291,7 +380,7 @@ struct BoxOpeningView: View {
         }
         .animation(.easeInOut(duration: reduceMotion ? 0.4 : 0.25), value: result == nil)
         .animation(.easeInOut(duration: 0.25), value: showBonus)
-        .sheet(isPresented: $showOdds) { OddsSheet(store: store) }
+        .sheet(isPresented: $showOdds) { OddsSheet(store: store, series: series) }
     }
 
     // MARK: Tap 3×
@@ -336,7 +425,7 @@ struct BoxOpeningView: View {
                     .accessibilityHidden(true)
                 }
                 Button(action: tap) {
-                    BoxArtView(side: 240)
+                    BoxArtView(side: 240, series: series)
                         .modifier(shake)
                 }
                 .buttonStyle(.plain)
@@ -356,7 +445,7 @@ struct BoxOpeningView: View {
             .accessibilityHidden(true)
 
             Spacer()
-            Text("Odds: each basic cat \(store.series.percent(store.series.basics[0])) · secret 1 in 72 · no repeats in a row")
+            Text("Odds: each \(series.isFree ? "basic" : "regular") cat \(series.percent(series.basics[0])) · secret 1 in 72 · no repeats in a row")
                 .font(.system(size: 13))
                 .foregroundColor(Color(hex: 0xBFB3CC))
                 .padding(.bottom, 24)
@@ -383,8 +472,8 @@ struct BoxOpeningView: View {
         purr.play(.tap)
         purr.tapHaptic(0.45 + 0.2 * Float(taps))
         guard taps >= 3 else { return }
-        guard let opened = store.openBox() else { onClose(); return }
-        let isSecret = store.series.rarity(opened.id) == .secret
+        guard let opened = store.openBox(series) else { onClose(); return }
+        let isSecret = series.rarity(opened.id) == .secret
         purr.play(isSecret ? .secretChime : .chime)
         purr.revealHaptic(secret: isSecret)
         pop = reduceMotion ? 1 : 0.4
@@ -451,7 +540,7 @@ struct BoxOpeningView: View {
                     .foregroundColor(ink)
                     .padding(.top, 14)
                     .accessibilityAddTraits(.isHeader)
-                Text(secret ? "Secret · 1 in 72 · Christmas Series" : "Basic · Christmas Series")
+                Text(secret ? "Secret · 1 in 72 · \(series.name)" : "\(series.isFree ? "Basic" : "Regular") · \(series.name)")
                     .font(.system(size: 20, weight: .bold))
                     .foregroundColor(muted)
                     .padding(.top, 6)
@@ -516,10 +605,11 @@ struct Rays: View {
 
 struct OddsSheet: View {
     @ObservedObject var store: CollectionStore
+    var series: Series = Catalog.christmas
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
-        let s = store.series
+        let s = series
         VStack(alignment: .leading, spacing: 14) {
             VStack(alignment: .leading, spacing: 4) {
                 Text("\(s.name) odds")
@@ -548,7 +638,7 @@ struct OddsSheet: View {
                         VStack(alignment: .leading, spacing: 1) {
                             Text(isSecret && !found ? "Secret cat" : Catalog.breed(id)?.name ?? id)
                                 .font(.system(size: 15, weight: .heavy))
-                            Text(isSecret ? "Revealed when found · 1 in 72" : "Basic · \(s.weight(id)) in \(s.totalWeight)")
+                            Text(isSecret ? "Revealed when found · 1 in 72" : "\(s.isFree ? "Basic" : "Regular") · \(s.weight(id)) in \(s.totalWeight)")
                                 .font(.system(size: 12)).foregroundColor(Palette.muted)
                         }
                         Spacer()
@@ -562,10 +652,15 @@ struct OddsSheet: View {
             }
 
             VStack(alignment: .leading, spacing: 10) {
-                Text("Free boxes").font(.system(size: 15, weight: .heavy))
-                ForEach(["1 welcome box with the update", "1 box a day, Dec 1 – Jan 6",
-                         "Unopened boxes stack up to 3", "Get the same cat 3 times = 1 bonus box",
-                         "Never the same cat twice in a row: right after a basic cat, the other 4 are \(s.afterRepeatPercent) each and the secret cat stays 1.39%"],
+                Text(s.isFree ? "Free boxes" : "How boxes work").font(.system(size: 15, weight: .heavy))
+                ForEach(s.isFree
+                        ? ["1 welcome box with the update", "1 box a day, Dec 1 – Jan 6",
+                           "Unopened boxes stack up to 3", "Get the same cat 3 times = 1 bonus box",
+                           "Never the same cat twice in a row: right after a basic cat, the other 4 are \(s.afterRepeatPercent) each and the secret cat stays 1.39%"]
+                        : ["1 box \(Shop.shared.boxPrice(s)), or \(s.paid?.passName ?? "the pass"): 1 box a day for 7 days",
+                           "Same odds for every box, bought or from the pass",
+                           "Pass boxes wait until you open them", "Get the same cat 3 times = 1 bonus box",
+                           "Never the same cat twice in a row: right after a regular cat, the other 4 are \(s.afterRepeatPercent) each and the secret cat stays 1.39%"],
                         id: \.self) { rule in
                     HStack(spacing: 10) {
                         Circle().fill(Palette.red).frame(width: 8, height: 8).accessibilityHidden(true)

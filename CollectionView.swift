@@ -8,6 +8,10 @@ struct CollectionView: View {
     var onClose: () -> Void
 
     @State private var showOdds = false
+    /// the paid series whose odds sheet is open
+    @State private var oddsSeries: String?
+    @ObservedObject private var schedule = SaleSchedule.shared
+    var onShop: () -> Void = {}
     private let columns = [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)]
 
     private var ownedCount: Int { store.ownedBreeds.count }
@@ -17,6 +21,7 @@ struct CollectionView: View {
             VStack(spacing: 16) {
                 header
                 classicSection
+                ForEach(paidShown, id: \.id) { s in paidSection(s) }
                 christmasSection
             }
             .padding(.horizontal, 16)
@@ -26,6 +31,9 @@ struct CollectionView: View {
         .background(Palette.cream.ignoresSafeArea())
         .foregroundColor(Palette.ink)
         .sheet(isPresented: $showOdds) { OddsSheet(store: store) }
+        .sheet(isPresented: Binding(get: { oddsSeries != nil }, set: { if !$0 { oddsSeries = nil } })) {
+            if let s = oddsSeries.flatMap(Catalog.series(id:)) { OddsSheet(store: store, series: s) }
+        }
     }
 
     private var header: some View {
@@ -42,7 +50,7 @@ struct CollectionView: View {
                 Text("My cats")
                     .font(.system(size: 30, weight: .heavy))
                     .accessibilityAddTraits(.isHeader)
-                Text("\(ownedCount) cats in 2 series")
+                Text("\(ownedCount) cats in \(2 + paidShown.count) series")
                     .font(.system(size: 14))
                     .foregroundColor(Palette.muted)
             }
@@ -114,6 +122,71 @@ struct CollectionView: View {
                         .font(.system(size: 13))
                         .foregroundColor(Palette.body)
                 }
+            }
+            .padding(.top, -6)
+
+            LazyVGrid(columns: columns, spacing: 10) {
+                ForEach(s.designs, id: \.self) { id in
+                    if let b = Catalog.breed(id) {
+                        let n = store.count(id)
+                        if n > 0 {
+                            ownedTile(b, count: n, bonusDots: true)
+                        } else if id == s.secret {
+                            secretTile
+                        } else {
+                            missingTile(b)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /// paid series once their sale has started (or the player already has some), newest first
+    private var paidShown: [Series] {
+        Catalog.paid.reversed().filter { s in
+            SaleSchedule.showsEverySeries || schedule.hasStarted(s) || store.found(in: s) > 0 || store.unopened(s) > 0
+        }
+    }
+
+    private func paidSection(_ s: Series) -> some View {
+        let found = store.found(in: s)
+        return card {
+            HStack {
+                HStack(spacing: 6) {
+                    SeriesMark(series: s, size: 15)
+                    Text(s.name).font(.system(size: 18, weight: .heavy))
+                }
+                .accessibilityElement(children: .combine)
+                .accessibilityAddTraits(.isHeader)
+                Spacer()
+                Button("Odds") { oddsSeries = s.id }
+                    .font(.system(size: 14, weight: .heavy))
+                    .foregroundColor(Palette.link)
+                    .frame(minHeight: 44)
+            }
+            VStack(alignment: .leading, spacing: 8) {
+                HStack {
+                    Text("\(found) of \(s.designs.count) found").font(.system(size: 14, weight: .heavy))
+                    Spacer()
+                    if SaleSchedule.showsEverySeries || schedule.isOnSale(s) {
+                        Button(action: onShop) {
+                            Text("Get boxes").font(.system(size: 14, weight: .heavy)).foregroundColor(s.accent)
+                        }
+                        .frame(minHeight: 32)
+                    }
+                }
+                GeometryReader { geo in
+                    ZStack(alignment: .leading) {
+                        Capsule().fill(Palette.track)
+                        Capsule().fill(s.gradient)
+                            .frame(width: geo.size.width * CGFloat(found) / CGFloat(max(1, s.designs.count)))
+                    }
+                }
+                .frame(height: 10)
+                .accessibilityElement()
+                .accessibilityLabel("\(s.name) progress")
+                .accessibilityValue("\(found) of \(s.designs.count)")
             }
             .padding(.top, -6)
 

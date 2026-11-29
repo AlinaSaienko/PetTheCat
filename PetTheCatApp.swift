@@ -1,5 +1,6 @@
 import SwiftUI
 import UIKit
+import WidgetKit
 
 /// In-app appearance: follow the phone (default), or always light / always dark.
 enum ThemeMode: String, CaseIterable, Identifiable {
@@ -18,6 +19,11 @@ enum ThemeMode: String, CaseIterable, Identifiable {
 
     /// Applied to the whole window, so full-screen covers, sheets and dynamic colours all follow it.
     func apply() {
+        // tell the widget, and redraw it only when the choice actually changed
+        if SharedCollection.theme != rawValue {
+            SharedCollection.defaults?.set(rawValue, forKey: SharedCollection.themeKey)
+            WidgetCenter.shared.reloadAllTimelines()
+        }
         let style = self.style
         let set = {
             for scene in UIApplication.shared.connectedScenes {

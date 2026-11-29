@@ -36,8 +36,10 @@ final class BoxRollerTests: XCTestCase {
 
     func testEveryDesignExistsAsACat() {
         for id in series.designs { XCTAssertNotNil(Catalog.breed(id), id) }
-        XCTAssertEqual(Breed.all.count, 12)
-        XCTAssertEqual(Set(Breed.all.map(\.id)).count, 12, "ids must be unique")
+        for id in Catalog.glow.designs { XCTAssertNotNil(Catalog.breed(id)?.glow, id) }
+        for id in Catalog.cubs.designs { XCTAssertNotNil(Catalog.breed(id)?.glow, id) }
+        XCTAssertEqual(Breed.all.count, 24)
+        XCTAssertEqual(Set(Breed.all.map(\.id)).count, 24, "ids must be unique")
     }
 
     /// 1 million seeded rolls land within 0.1 percentage points of the published odds.
@@ -267,5 +269,105 @@ final class CollectionRulesTests: XCTestCase {
         d.lastDropDay = "2026-12-12"
         let back = try JSONDecoder().decode(CollectionData.self, from: JSONEncoder().encode(d))
         XCTAssertEqual(back, d)
+    }
+
+    // MARK: Glow Fluff (paid boxes)
+
+    func testGlowBoxesAddUpAndOpen() {
+        var d = CollectionData()
+        XCTAssertEqual(d.glowUnopened, 0)
+        d.glowBoxTx = ["1001", "1002"]
+        d.passBoxes = ["2001": 3]
+        XCTAssertEqual(d.glowUnopened, 5)
+        XCTAssertEqual(d.unopened, 0, "Glow boxes never mix with free Christmas boxes")
+        _ = d.recordGlowOpened("peach")
+        _ = d.recordGlowOpened("peach")
+        let third = d.recordGlowOpened("peach")
+        XCTAssertTrue(third.bonusEarned)
+        XCTAssertEqual(d.glowOpened, 3)
+        XCTAssertEqual(d.glowUnopened, 5 - 3 + 1, "3rd copy of a Glow cat adds a Glow box")
+    }
+
+    func testOldSavedDataStillLoadsWithGlowFields() throws {
+        let old = #"{"owned":{"elf":1},"unopened":1,"welcomeGiven":true,"duplicateProgress":0,"selected":"blue","seen":[],"opened":1}"#
+        let d = try JSONDecoder().decode(CollectionData.self, from: Data(old.utf8))
+        XCTAssertEqual(d.glowUnopened, 0)
+        XCTAssertNil(d.playerID)
+    }
+
+    func testGlowOddsMatchChristmas() {
+        let g = Catalog.glow
+        XCTAssertEqual(g.secret, "stardust")
+        XCTAssertEqual(g.percent("peach"), "19.72%")
+        XCTAssertEqual(g.percent("stardust"), "1.39%")
+        XCTAssertEqual(Catalog.series(of: "mint")?.id, "glow")
+    }
+
+    // MARK: Wild Cubs (second paid series) and sale dates
+
+    func testCubsBoxesAreSeparateFromGlow() {
+        var d = CollectionData()
+        let cubs = Catalog.cubs
+        d.setBoxTx(["3001"], cubs)
+        d.setPassBoxes(["4001": 2], cubs)
+        XCTAssertEqual(d.unopened(cubs), 3)
+        XCTAssertEqual(d.glowUnopened, 0, "Cubs boxes never count as Glow boxes")
+        d.glowBoxTx = ["1001"]
+        XCTAssertEqual(d.unopened(cubs), 3)
+        XCTAssertEqual(d.glowUnopened, 1)
+        _ = d.recordPaidOpened("tiger", in: cubs)
+        _ = d.recordPaidOpened("tiger", in: cubs)
+        let third = d.recordPaidOpened("tiger", in: cubs)
+        XCTAssertTrue(third.bonusEarned)
+        XCTAssertEqual(d.unopened(cubs), 3 - 3 + 1, "3rd copy of a cub adds a Cubs box")
+        XCTAssertEqual(d.lastOpened(cubs), "tiger")
+        XCTAssertEqual(d.glowUnopened, 1)
+        XCTAssertNil(d.glowLastOpened)
+    }
+
+    func testGlowAccessorsUseTheOriginalFields() {
+        var d = CollectionData()
+        d.setBoxTx(["1001"], Catalog.glow)
+        XCTAssertEqual(d.glowBoxTx, ["1001"])
+        XCTAssertNil(d.paidBoxTx)
+    }
+
+    func testCubsCatalog() {
+        let c = Catalog.cubs
+        XCTAssertEqual(c.designs, ["tiger", "lion", "leopard", "puma", "panther", "rose"])
+        XCTAssertEqual(c.secret, "rose")
+        XCTAssertEqual(c.percent("tiger"), "19.72%")
+        XCTAssertEqual(c.percent("rose"), "1.39%")
+        XCTAssertEqual(Catalog.series(of: "puma")?.id, "cubs")
+        XCTAssertEqual(Catalog.breed("rose")?.name, "Rosé")
+        XCTAssertEqual(c.paid?.passName, "Cubs Pass")
+        XCTAssertEqual(Set(Breed.all.map(\.id)).count, Breed.all.count, "cat ids are unique")
+    }
+
+    func testSaleWindows() {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        let open = SaleWindow(seriesID: "cubs", startsAt: now.addingTimeInterval(-60), endsAt: nil)
+        let later = SaleWindow(seriesID: "cubs", startsAt: now.addingTimeInterval(60), endsAt: nil)
+        let ended = SaleWindow(seriesID: "cubs", startsAt: now.addingTimeInterval(-120), endsAt: now.addingTimeInterval(-60))
+        let unset = SaleWindow(seriesID: "cubs", startsAt: nil, endsAt: nil)
+        XCTAssertTrue(open.isOpen(at: now))
+        XCTAssertFalse(later.isOpen(at: now))
+        XCTAssertFalse(ended.isOpen(at: now))
+        XCTAssertFalse(unset.isOpen(at: now))
+        // never reached the backend: Glow is on sale, Cubs isn't
+        XCTAssertTrue(SaleSchedule.isOnSale(Catalog.glow, windows: nil, now: now))
+        XCTAssertFalse(SaleSchedule.isOnSale(Catalog.cubs, windows: nil, now: now))
+        // the backend answered: only rows with an open window are on sale
+        XCTAssertFalse(SaleSchedule.isOnSale(Catalog.glow, windows: ["cubs": open], now: now))
+        XCTAssertTrue(SaleSchedule.isOnSale(Catalog.cubs, windows: ["cubs": open], now: now))
+    }
+
+    func testSaleRowsDecode() {
+        let json = #"[{"series_id":"glow","starts_at":"2026-12-01T00:00:00+00:00","ends_at":null},{"series_id":"cubs","starts_at":"2027-01-07T09:30:00.123+00:00","ends_at":null},{"series_id":"onesie","starts_at":null,"ends_at":null}]"#
+        let rows = SaleWindow.decodeRows(Data(json.utf8))
+        XCTAssertEqual(rows?.count, 3)
+        XCTAssertNotNil(rows?[0].startsAt)
+        XCTAssertNotNil(rows?[1].startsAt)
+        XCTAssertNil(rows?[2].startsAt)
     }
 }

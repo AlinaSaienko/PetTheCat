@@ -4,3 +4,8 @@ xcuserdata/
 build/
 DerivedData/
 .swiftpm/
+
+# backups, Finder metadata
+Design/backup-before-cubs/
+**/.DS_Store
+Icon

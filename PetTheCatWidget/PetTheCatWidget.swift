@@ -122,16 +122,42 @@ struct CatProvider: AppIntentTimelineProvider {
 
 // MARK: - View
 
+/// Follows the theme picked in the app: Light, Dark, or System (the phone's setting).
+struct WidgetTheme {
+    let dark: Bool
+
+    init(system: ColorScheme) {
+        switch SharedCollection.theme {
+        case "light": dark = false
+        case "dark": dark = true
+        default: dark = system == .dark
+        }
+    }
+
+    var background: Color { dark ? Color(red: 0.090, green: 0.075, blue: 0.106)
+                                 : Color(red: 0.98, green: 0.96, blue: 0.93) }
+    var ink: Color { dark ? Color(red: 0.957, green: 0.933, blue: 0.953)
+                          : Color(red: 0.28, green: 0.20, blue: 0.17) }
+}
+
 struct CatWidgetView: View {
     @Environment(\.widgetFamily) private var family
+    @Environment(\.colorScheme) private var colorScheme
     let entry: CatEntry
 
-    private let ink = Color(red: 0.28, green: 0.20, blue: 0.17)
+    private var theme: WidgetTheme { WidgetTheme(system: colorScheme) }
+    private var ink: Color { theme.ink }
 
     private var breed: Breed { Breed.all[min(max(entry.cat, 0), Breed.all.count - 1)] }
     private var breedName: String { CatArt.isLocked(breed) ? "Not found yet" : breed.name }
 
     var body: some View {
+        content
+            .containerBackground(theme.background, for: .widget)
+    }
+
+    @ViewBuilder
+    private var content: some View {
         switch family {
         case .systemMedium:
             HStack(spacing: 12) {
@@ -140,7 +166,7 @@ struct CatWidgetView: View {
                     Text(breedName)
                         .font(.system(.headline, design: .rounded))
                         .foregroundColor(ink)
-                    Text(CatArt.isLocked(breed) ? "Find it in a Christmas box" : entry.purring ? "Purrrr… ♥" : "Tap to pet")
+                    Text(CatArt.isLocked(breed) ? "Find it in a " + (Catalog.series(of: breed.id)?.paid?.boxName ?? "Christmas box") : entry.purring ? "Purrrr… ♥" : "Tap to pet")
                         .font(.system(.subheadline, design: .rounded))
                         .foregroundColor(ink.opacity(0.6))
                 }
@@ -174,7 +200,6 @@ struct PetTheCatWidget: Widget {
     var body: some WidgetConfiguration {
         AppIntentConfiguration(kind: kind, intent: SelectCatIntent.self, provider: CatProvider()) { entry in
             CatWidgetView(entry: entry)
-                .containerBackground(Color(red: 0.98, green: 0.96, blue: 0.93), for: .widget)
         }
         .configurationDisplayName("Your cat")
         .description("Pick a cat for your Home Screen, then tap it to make it purr.")
