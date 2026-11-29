@@ -1,5 +1,6 @@
 import AVFoundation
 import CoreHaptics
+import UIKit
 
 /// Муркотіння: синтезований звук + вібрація. level: 0...1
 final class Purr {
@@ -13,6 +14,13 @@ final class Purr {
     enum Effect { case jingle, chime, secretChime, tap }
     private let fxPlayer = AVAudioPlayerNode()
     private var fxBuffers: [Effect: AVAudioPCMBuffer] = [:]
+    /// meows and hisses get their own player, so a new one cuts off the last one
+    /// instead of queueing behind a long chime
+    private let voicePlayer = AVAudioPlayerNode()
+    /// shifts the recorded meows up or down, so each cat gets its own voice
+    private let voicePitch = AVAudioUnitTimePitch()
+    private var clips: [String: AVAudioPCMBuffer] = [:]   // main thread
+    private var lastClip = ""
     private let haptics: HapticPurr
     fileprivate var level: Float = 0
     fileprivate var pitch: Float = 110
@@ -61,6 +69,18 @@ final class Purr {
         engine.attach(fxPlayer)
         engine.connect(fxPlayer, to: engine.mainMixerNode, format: format)
         fxBuffers = Purr.makeEffects(format: format)
+        engine.attach(voicePlayer)
+        engine.attach(voicePitch)
+        engine.connect(voicePlayer, to: voicePitch, format: format)
+        engine.connect(voicePitch, to: engine.mainMixerNode, format: format)
+        // real cat recordings (Assets.xcassets/CatSounds), decoded off the main thread
+        DispatchQueue.global(qos: .utility).async { [weak self] in
+            var loaded: [String: AVAudioPCMBuffer] = [:]
+            for name in CatSound.allClips {
+                if let b = Purr.loadClip(name, format: format) { loaded[name] = b }
+            }
+            DispatchQueue.main.async { [weak self] in self?.clips = loaded }
+        }
         restart()   // activates the session and starts the engine off the main thread
 
         NotificationCenter.default.addObserver(forName: AVAudioSession.interruptionNotification,
@@ -100,6 +120,48 @@ final class Purr {
         guard engine.isRunning else { restart(); return }
         fxPlayer.scheduleBuffer(buffer, at: nil, options: [], completionHandler: nil)
         if !fxPlayer.isPlaying { fxPlayer.play() }
+    }
+
+    /// a short meow or hiss in this cat's voice
+    func say(_ sound: CatSound, cat catID: String) {
+        let voice = CatVoice.of(catID)
+        let names = sound.clips(voice)
+        // never the same recording twice in a row
+        guard let name = names.filter({ $0 != lastClip || names.count == 1 }).randomElement(),
+              let buffer = clips[name] else { return }
+        guard engine.isRunning else { restart(); return }
+        lastClip = name
+        let cents = CatVoice.cents(catID) + sound.extraCents
+        voicePitch.pitch = sound.isHiss ? cents * 0.5 : cents
+        voicePlayer.scheduleBuffer(buffer, at: nil, options: .interrupts, completionHandler: nil)
+        if !voicePlayer.isPlaying { voicePlayer.play() }
+        if sound.isHiss { haptics.transient(intensity: 0.5, sharpness: 0.9) }
+    }
+
+    /// The clips are plain 16-bit mono 44.1 kHz WAV files stored as data assets.
+    private static func loadClip(_ name: String, format: AVAudioFormat) -> AVAudioPCMBuffer? {
+        guard let data = NSDataAsset(name: name)?.data, data.count > 44 else { return nil }
+        let bytes = [UInt8](data)
+        var i = 12   // skip "RIFF" <size> "WAVE"
+        while i + 8 <= bytes.count {
+            let id = String(decoding: bytes[i..<i + 4], as: UTF8.self)
+            let size = Int(bytes[i + 4]) | Int(bytes[i + 5]) << 8 | Int(bytes[i + 6]) << 16 | Int(bytes[i + 7]) << 24
+            if id == "data" {
+                let start = i + 8
+                let count = min(size, bytes.count - start) / 2
+                guard count > 0,
+                      let b = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(count)),
+                      let ch = b.floatChannelData else { return nil }
+                b.frameLength = AVAudioFrameCount(count)
+                for k in 0..<count {
+                    let v = Int16(bitPattern: UInt16(bytes[start + 2 * k]) | UInt16(bytes[start + 2 * k + 1]) << 8)
+                    ch[0][k] = Float(v) / 32768
+                }
+                return b
+            }
+            i += 8 + size + (size & 1)
+        }
+        return nil
     }
 
     func tapHaptic(_ strength: Float) { haptics.transient(intensity: min(1, strength), sharpness: 0.5) }
@@ -280,5 +342,78 @@ final class HapticPurr {
             try? player?.stop(atTime: CHHapticTimeImmediate)
             running = false
         }
+    }
+}
+
+// MARK: - Cat voice: meows and hisses
+
+/// Each cat has its own voice: big, calm cats sound low, small and chatty ones squeak.
+enum CatVoice {
+    case low, mid, high
+
+    static func of(_ catID: String) -> CatVoice {
+        switch catID {
+        case "blue", "black", "reindeer", "cocoa", "vanilla", "stardust": return .low
+        case "siamese", "white", "elf", "frost", "peach", "bubblegum": return .high
+        default: return .mid   // ginger, greytabby, gingerbread, midnight, coral, mint, and any new cat
+        }
+    }
+
+    /// pitch shift in cents: the voice group, plus a small nudge per cat
+    /// so two cats in the same group still sound a bit different
+    static func cents(_ catID: String) -> Float {
+        let base: Float
+        switch of(catID) { case .low: base = -100; case .mid: base = 0; case .high: base = 200 }
+        let nudge = Float(catID.unicodeScalars.reduce(0) { $0 + Int($1.value) } % 5 - 2) * 30
+        return base + nudge
+    }
+}
+
+/// Short complaints, under a second each, cut from real cat recordings (see SOUND-CREDITS.md).
+enum CatSound: CaseIterable {
+    case mew, mewQuestion, mrrow, shh, hiss, spit
+
+    /// the comic word that pops up with the sound
+    var word: String {
+        switch self {
+        case .mew: return "Mew!"
+        case .mewQuestion: return "Mew?!"
+        case .mrrow: return "Mrrow!"
+        case .shh: return "Shhh!"
+        case .hiss: return "Hss!"
+        case .spit: return "Pfft!"
+        }
+    }
+    var isHiss: Bool { self == .shh || self == .hiss || self == .spit }
+    /// "Mew?!" is the same meow, just a little higher, like a surprised question
+    var extraCents: Float { self == .mewQuestion ? 150 : 0 }
+
+    /// data-asset names of the recordings this sound can use
+    func clips(_ voice: CatVoice) -> [String] {
+        switch self {
+        case .shh: return ["cat-shh-1"]
+        case .hiss: return ["cat-hiss-1"]
+        case .spit: return ["cat-spit-1"]
+        case .mew, .mewQuestion:
+            switch voice {
+            case .low: return ["cat-meow-low-1", "cat-meow-low-2", "cat-meow-low-3"]
+            case .mid: return ["cat-meow-mid-1", "cat-meow-mid-2"]
+            case .high: return ["cat-meow-high-1", "cat-meow-high-2"]
+            }
+        case .mrrow:
+            switch voice {
+            case .low: return ["cat-mrrow-low-1"]
+            case .mid: return ["cat-mrrow-mid-1", "cat-mrrow-mid-2"]
+            case .high: return ["cat-mrrow-high-1"]
+            }
+        }
+    }
+
+    static var allClips: Set<String> {
+        var all = Set<String>()
+        for sound in allCases {
+            for voice in [CatVoice.low, .mid, .high] { all.formUnion(sound.clips(voice)) }
+        }
+        return all
     }
 }
