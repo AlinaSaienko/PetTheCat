@@ -212,6 +212,9 @@ final class CollectionStore: ObservableObject {
     var ownedBreeds: [Breed] { Breed.all.filter { isOwned($0.id) } }
 
     var foundInSeries: Int { series.designs.filter { isOwned($0) }.count }
+    /// has the player bought a box or pass of this paid series (on any of their devices)?
+    func hasBought(_ s: Series) -> Bool { !data.boxTx(s).isEmpty || !data.passBoxes(s).isEmpty }
+
     func found(in s: Series) -> Int { s.designs.filter { isOwned($0) }.count }
 
     // MARK: Free boxes

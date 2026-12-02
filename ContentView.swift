@@ -375,21 +375,28 @@ struct ContentView: View {
 
     // MARK: - "New: Glow Fluff" pop-up
 
-    private static let introShownKey = "seriesIntroShown.v1"
+    /// series id → when its pop-up was last shown on this device
+    private static let introShownKey = "seriesIntroLastShown.v1"
+    /// the pop-up comes back at most this often
+    private static let introEvery: TimeInterval = 3 * 24 * 60 * 60
 
     /// after the box pop-up or box opening closes, once the screen has settled
     private func showIntroSoon() {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { showIntroIfNew() }
     }
 
-    /// Shows the newest paid series on sale once per device, unless the player has already opened its shop.
+    /// Shows the newest paid series on sale at most once every 3 days, until the player buys
+    /// a box or pass of it (or already has one of its cats). Never on top of another screen.
     private func showIntroIfNew() {
         guard introSeries == nil, !showPopup, !opening, !showCollection, !showShop, !showOdds, !themeOpen else { return }
-        let shown = Set(UserDefaults.standard.stringArray(forKey: Self.introShownKey) ?? [])
-        guard let s = schedule.shopSeries().reversed().first(where: {
-            schedule.isOnSale($0) && !store.shopSeen($0) && !shown.contains($0.id)
+        let now = Date()
+        var last = UserDefaults.standard.dictionary(forKey: Self.introShownKey) as? [String: Double] ?? [:]
+        guard let s = schedule.shopSeries().reversed().first(where: { s in
+            schedule.isOnSale(s) && !store.hasBought(s) && store.found(in: s) == 0
+                && now.timeIntervalSince1970 - (last[s.id] ?? 0) >= Self.introEvery
         }) else { return }
-        UserDefaults.standard.set(Array(shown.union([s.id])).sorted(), forKey: Self.introShownKey)
+        last[s.id] = now.timeIntervalSince1970
+        UserDefaults.standard.set(last, forKey: Self.introShownKey)
         introSeries = s
     }
 
