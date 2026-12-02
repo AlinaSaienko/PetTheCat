@@ -381,7 +381,7 @@ enum CatSound: CaseIterable {
         case .mrrow: return "Mrrow!"
         case .shh: return "Shhh!"
         case .hiss: return "Hss!"
-        case .spit: return "Pfft!"
+        case .spit: return "Hsss!"
         }
     }
     var isHiss: Bool { self == .shh || self == .hiss || self == .spit }
@@ -393,7 +393,7 @@ enum CatSound: CaseIterable {
         switch self {
         case .shh: return ["cat-shh-1"]
         case .hiss: return ["cat-hiss-1"]
-        case .spit: return ["cat-spit-1"]
+        case .spit: return ["cat-hiss-1"]   // the spit clip sounded off; reuse the hiss
         case .mew, .mewQuestion:
             switch voice {
             case .low: return ["cat-meow-low-1", "cat-meow-low-2", "cat-meow-low-3"]
@@ -404,7 +404,7 @@ enum CatSound: CaseIterable {
             switch voice {
             case .low: return ["cat-mrrow-low-1"]
             case .mid: return ["cat-mrrow-mid-1", "cat-mrrow-mid-2"]
-            case .high: return ["cat-mrrow-high-1"]
+            case .high: return ["cat-mrrow-mid-1"]   // pitched up for high cats
             }
         }
     }
