@@ -1,0 +1,9 @@
+# Supabase CLI config for Pocket Purr (project tnqjopusrrdfxymcviaf).
+project_id = "tnqjopusrrdfxymcviaf"
+
+# Apple and the app call these without a Supabase user session.
+[functions.purchase]
+verify_jwt = false
+
+[functions.appstore-notifications]
+verify_jwt = false

@@ -9,3 +9,6 @@ DerivedData/
 Design/backup-before-cubs/
 **/.DS_Store
 Icon
+
+# Supabase CLI local state
+supabase/.temp/
