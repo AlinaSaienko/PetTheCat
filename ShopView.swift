@@ -11,6 +11,9 @@ struct ShopView: View {
     /// a box of this series is ready to open (just bought, or already waiting)
     var onOpenBox: (Series) -> Void
     var onClose: () -> Void
+    /// open on this series' tab (the "New series" pop-up), with its pass details when `startWithPass` is true
+    var startSeries: Series? = nil
+    var startWithPass = false
 
     @State private var selectedID: String?
     @State private var showPass = false
@@ -81,6 +84,10 @@ struct ShopView: View {
             Button("OK", role: .cancel) {}
         } message: {
             Text(shop.notice ?? "")
+        }
+        .onAppear {
+            if let startSeries, selectedID == nil { selectedID = startSeries.id }
+            if startWithPass { DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { showPass = true } }
         }
         .task {
             store.markShopSeen(onSale)
@@ -399,5 +406,146 @@ struct ShopBagIcon: Shape {
         path.move(to: p(0.36, 0.48))
         path.addQuadCurve(to: p(0.64, 0.48), control: p(0.50, 0.70))
         return path
+    }
+}
+
+// MARK: - "New series" pop-up (shown once per paid series, on the home screen)
+
+/// A small version of the box shop: the new series, its cats, and both prices.
+/// The box can be bought right here; the pass opens the shop's pass details (Apple wants those shown first).
+struct SeriesIntroView: View {
+    @ObservedObject var store: CollectionStore
+    @ObservedObject var shop = Shop.shared
+    var series: Series
+    /// a box was bought: close and offer to open it
+    var onBought: () -> Void
+    /// open the full shop (with the pass details when `pass` is true)
+    var onShop: (_ pass: Bool) -> Void
+    var onClose: () -> Void
+
+    var body: some View {
+        ZStack {
+            Palette.dim
+                .ignoresSafeArea()
+                .onTapGesture { if !shop.busy { onClose() } }
+                .accessibilityHidden(true)
+
+            VStack(spacing: 10) {
+                ZStack(alignment: .topLeading) {
+                    Rectangle().fill(series.scene)
+                    BoxArtView(side: 150, series: series)
+                        .modifier(Wobble(degrees: 4, period: 1.6))
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    Text("NEW")
+                        .font(.system(size: 12, weight: .heavy))
+                        .foregroundColor(.white)
+                        .padding(.horizontal, 10).padding(.vertical, 5)
+                        .background(Capsule().fill(series.accent))
+                        .padding(12)
+                }
+                .frame(height: 170)
+                .clipShape(RoundedRectangle(cornerRadius: 20))
+                .accessibilityHidden(true)
+
+                Text("New: \(series.name)")
+                    .font(.system(size: 26, weight: .heavy))
+                    .multilineTextAlignment(.center)
+                    .foregroundColor(Palette.ink)
+                    .accessibilityAddTraits(.isHeader)
+                Text(series.paid?.tagline ?? "")
+                    .font(.system(size: 15))
+                    .foregroundColor(Palette.muted)
+                    .padding(.top, -6)
+
+                SeriesCardView(store: store, series: series)
+                    .padding(.vertical, 2)
+
+                boxRow
+                passRow
+
+                HStack {
+                    Button(action: onClose) {
+                        Text("Not now").font(.system(size: 16, weight: .heavy)).foregroundColor(Palette.body)
+                            .frame(minHeight: 44).padding(.horizontal, 10)
+                    }
+                    Spacer()
+                    Button { onShop(false) } label: {
+                        Text("Box shop").font(.system(size: 14, weight: .bold)).foregroundColor(Palette.link)
+                            .frame(minHeight: 44).padding(.horizontal, 10)
+                    }
+                }
+                .padding(.horizontal, 6)
+            }
+            .padding(EdgeInsets(top: 14, leading: 14, bottom: 12, trailing: 14))
+            .background(RoundedRectangle(cornerRadius: 28).fill(Palette.card).shadow(color: Color.black.opacity(0.35), radius: 25, y: 20))
+            .padding(.horizontal, 16)
+            .disabled(shop.busy)
+            .overlay { if shop.busy { ProgressView().controlSize(.large) } }
+            .accessibilityElement(children: .contain)
+            .accessibilityAddTraits(.isModal)
+        }
+        .alert("Box shop", isPresented: Binding(get: { shop.notice != nil }, set: { if !$0 { shop.notice = nil } })) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(shop.notice ?? "")
+        }
+    }
+
+    private var boxRow: some View {
+        let name = series.paid?.boxName ?? "box"
+        return HStack(spacing: 10) {
+            Image(series.paid?.boxArt ?? "glow_box").resizable().scaledToFit().frame(width: 44, height: 44).accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 1) {
+                Text("1 \(name)").font(.system(size: 16, weight: .heavy)).foregroundColor(Palette.ink)
+                Text("1 random cat").font(.system(size: 12)).foregroundColor(Palette.muted)
+            }
+            Spacer(minLength: 8)
+            Button {
+                Task { if await shop.buyBox(series) { onBought() } }
+            } label: {
+                price(shop.boxPrice(series), fill: AnyShapeStyle(Palette.red))
+            }
+            .disabled(shop.availability(series) == .loading)
+            .accessibilityLabel(shop.availability(series) == .ready ? "Buy 1 \(name) for \(shop.boxPrice(series))" : "\(name) not available yet")
+        }
+        .padding(10)
+        .background(RoundedRectangle(cornerRadius: 16).fill(Palette.chip))
+    }
+
+    private var passRow: some View {
+        let passName = series.paid?.passName ?? "Pass"
+        return Button { onShop(true) } label: {
+            HStack(spacing: 10) {
+                Image(series.paid?.stackArt ?? "glow_box_stack").resizable().scaledToFit().frame(width: 44, height: 44).accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(passName).font(.system(size: 16, weight: .heavy)).foregroundColor(Palette.ink)
+                    Text("A box every day for a week").font(.system(size: 12)).foregroundColor(Palette.muted)
+                }
+                Spacer(minLength: 8)
+                price("\(shop.passPrice(series))/wk", fill: AnyShapeStyle(series.gradient))
+            }
+            .padding(10)
+            .background(RoundedRectangle(cornerRadius: 16).fill(Palette.chip))
+            .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(series.gradient, lineWidth: 2))
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("\(passName), a box every day for a week, \(shop.passPrice(series)) a week")
+    }
+
+    @ViewBuilder
+    private func price(_ text: String, fill: AnyShapeStyle) -> some View {
+        let state = shop.availability(series)
+        Group {
+            switch state {
+            case .loading: ProgressView().tint(.white)
+            case .ready: Text(text)
+            case .unavailable: Text("Not available")
+            }
+        }
+        .font(.system(size: 15, weight: .heavy))
+        .foregroundColor(.white)
+        .padding(.horizontal, 14)
+        .frame(minWidth: 68, minHeight: 40)
+        .background(Capsule().fill(state == .unavailable ? AnyShapeStyle(Color.gray.opacity(0.55)) : fill))
     }
 }

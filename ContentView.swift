@@ -37,6 +37,10 @@ struct ContentView: View {
     @State private var showOdds = false
     @State private var themeOpen = false
     @State private var showShop = false
+    /// the one-time "New: Glow Fluff" pop-up (any newly released paid series)
+    @State private var introSeries: Series?
+    /// what the shop opens on when the intro pop-up sends the player there
+    @State private var shopStart: (series: Series, pass: Bool)?
     /// which series the box pop-up and the opening screen are for
     @State private var boxSeries: Series = Catalog.christmas
 
@@ -125,13 +129,33 @@ struct ContentView: View {
                     BoxPopupView(store: store,
                                  series: boxSeries,
                                  onOpen: { showPopup = false; opening = true },
-                                 onLater: { showPopup = false },
+                                 onLater: { showPopup = false; showIntroSoon() },
                                  onOdds: { showOdds = true })
+                        .transition(.opacity)
+                        .zIndex(1)
+                }
+                if let s = introSeries {
+                    SeriesIntroView(store: store,
+                                    series: s,
+                                    onBought: {
+                                        introSeries = nil
+                                        boxSeries = s
+                                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
+                                            if store.unopened(s) > 0 { showPopup = true }
+                                        }
+                                    },
+                                    onShop: { pass in
+                                        introSeries = nil
+                                        shopStart = (s, pass)
+                                        showShop = true
+                                    },
+                                    onClose: { introSeries = nil })
                         .transition(.opacity)
                         .zIndex(1)
                 }
             }
             .animation(.easeInOut(duration: 0.2), value: showPopup)
+            .animation(.easeInOut(duration: 0.2), value: introSeries?.id)
             .animation(.easeOut(duration: 0.15), value: themeOpen)
         }
         .onReceive(timer) { _ in tick() }
@@ -140,7 +164,7 @@ struct ContentView: View {
             if p == .active { checkBoxes() }
         }
         .onOpenURL { url in openLink(url) }
-        .fullScreenCover(isPresented: $opening) {
+        .fullScreenCover(isPresented: $opening, onDismiss: showIntroSoon) {
             BoxOpeningView(store: store,
                            series: boxSeries,
                            onPet: { id in store.select(id); opening = false },
@@ -159,7 +183,7 @@ struct ContentView: View {
                                DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) { showShop = true }
                            })
         }
-        .fullScreenCover(isPresented: $showShop) {
+        .fullScreenCover(isPresented: $showShop, onDismiss: { shopStart = nil }) {
             ShopView(store: store,
                      onOpenBox: { s in
                          showShop = false
@@ -168,7 +192,9 @@ struct ContentView: View {
                              if store.unopened(s) > 0 { showPopup = true }
                          }
                      },
-                     onClose: { showShop = false })
+                     onClose: { showShop = false },
+                     startSeries: shopStart?.series,
+                     startWithPass: shopStart?.pass ?? false)
         }
         .sheet(isPresented: $showOdds) { OddsSheet(store: store, series: boxSeries) }
     }
@@ -341,8 +367,30 @@ struct ContentView: View {
                 store.markPopupShown()
                 boxSeries = store.nextBoxSeries
                 showPopup = true
+            } else {
+                showIntroIfNew()
             }
         }
+    }
+
+    // MARK: - "New: Glow Fluff" pop-up
+
+    private static let introShownKey = "seriesIntroShown.v1"
+
+    /// after the box pop-up or box opening closes, once the screen has settled
+    private func showIntroSoon() {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { showIntroIfNew() }
+    }
+
+    /// Shows the newest paid series on sale once per device, unless the player has already opened its shop.
+    private func showIntroIfNew() {
+        guard introSeries == nil, !showPopup, !opening, !showCollection, !showShop, !showOdds, !themeOpen else { return }
+        let shown = Set(UserDefaults.standard.stringArray(forKey: Self.introShownKey) ?? [])
+        guard let s = schedule.shopSeries().reversed().first(where: {
+            schedule.isOnSale($0) && !store.shopSeen($0) && !shown.contains($0.id)
+        }) else { return }
+        UserDefaults.standard.set(Array(shown.union([s.id])).sorted(), forKey: Self.introShownKey)
+        introSeries = s
     }
 
     /// pocketpurr://christmas (the App Store in-app event link) and pocketpurr://box
@@ -351,6 +399,7 @@ struct ContentView: View {
         guard url.scheme?.lowercased() == "pocketpurr" else { return }
         themeOpen = false
         showOdds = false
+        introSeries = nil
         guard !opening else { return }
         store.refreshFreeBoxes()
         if ["glow", "cubs", "shop"].contains(url.host?.lowercased() ?? "") {   // pocketpurr://glow, pocketpurr://cubs
