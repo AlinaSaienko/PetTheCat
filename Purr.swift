@@ -398,7 +398,7 @@ enum CatSound: CaseIterable {
             switch voice {
             case .low: return ["cat-meow-low-1", "cat-meow-low-2", "cat-meow-low-3"]
             case .mid: return ["cat-meow-mid-1", "cat-meow-mid-2"]
-            case .high: return ["cat-meow-high-1", "cat-meow-high-2"]
+            case .high: return ["cat-meow-high-2", "cat-meow-mid-1"]   // mid-1 is pitched up for high cats
             }
         case .mrrow:
             switch voice {
