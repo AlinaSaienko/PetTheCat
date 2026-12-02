@@ -393,7 +393,7 @@ struct ContentView: View {
         introSeries = s
     }
 
-    /// pocketpurr://christmas (the App Store in-app event link) and pocketpurr://box
+    /// pocketpurr://christmas (the App Store in-app event link), pocketpurr://box and pocketpurr://glow-intro
     /// open the surprise box pop-up, or My cats when there is no box to open.
     private func openLink(_ url: URL) {
         guard url.scheme?.lowercased() == "pocketpurr" else { return }
@@ -402,6 +402,13 @@ struct ContentView: View {
         introSeries = nil
         guard !opening else { return }
         store.refreshFreeBoxes()
+        if url.host?.lowercased() == "glow-intro" {   // pocketpurr://glow-intro: the "New: Glow Fluff" pop-up, any time
+            showPopup = false
+            showCollection = false
+            showShop = false
+            introSeries = Catalog.glow
+            return
+        }
         if ["glow", "cubs", "shop"].contains(url.host?.lowercased() ?? "") {   // pocketpurr://glow, pocketpurr://cubs
             showPopup = false
             showCollection = false
