@@ -235,11 +235,6 @@ struct ContentView: View {
                     }
                 }
         }
-        // Hold for 2 seconds to get a box outside the season (for App Review and testing).
-        .simultaneousGesture(LongPressGesture(minimumDuration: 2).onEnded { _ in
-            store.grantBox()
-            purr.tapHaptic(0.8)
-        })
         .accessibilityLabel(store.totalUnopened > 0 ? "Surprise boxes: \(store.totalUnopened) unopened" : "Surprise boxes: none right now")
     }
 
@@ -261,11 +256,6 @@ struct ContentView: View {
                     }
                 }
         }
-        // Hold for 2 seconds to get a box of every series in the shop without paying (for App Review and testing).
-        .simultaneousGesture(LongPressGesture(minimumDuration: 2).onEnded { _ in
-            for s in schedule.shopSeries() { store.giftBox(s) }
-            purr.tapHaptic(0.8)
-        })
         .accessibilityLabel(newInShop ? "Box shop, new cats" : "Box shop")
     }
 

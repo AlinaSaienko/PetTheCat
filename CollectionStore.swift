@@ -256,13 +256,6 @@ final class CollectionStore: ObservableObject {
         return result
     }
 
-    /// For App Review and QA: grants a box outside the season (long-press the gift button).
-    func grantBox() {
-        var d = data
-        d.unopened += 1
-        update(d)
-    }
-
     // MARK: Paid boxes (called by Shop)
 
     /// Adds the box for a single-box purchase once, however often StoreKit reports it.
@@ -286,15 +279,6 @@ final class CollectionStore: ObservableObject {
     }
 
     func passBoxes(transactionID: String, series s: Series = Catalog.glow) -> Int { data.passBoxes(s)[transactionID] ?? 0 }
-
-    /// For App Review and QA: a paid box without paying (hold the shop button).
-    func giftBox(_ s: Series) {
-        var d = data
-        d.setGifts(data.gifts(s) + 1, s)
-        update(d)
-    }
-
-    func giftGlowBox() { giftBox(Catalog.glow) }
 
     var shopSeen: Bool { data.shopSeen ?? false }
     /// has the shop been opened since this series went on sale? (Glow Fluff counts as seen with the old flag)

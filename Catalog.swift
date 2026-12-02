@@ -121,8 +121,12 @@ enum Catalog {
     /// every series that comes in boxes
     static let boxed: [Series] = [christmas, glow, cubs]
 
+    /// Wild Cubs is built (code, art, products) but not released yet. While this is false it is left out
+    /// of the shop, My cats and the StoreKit product list, even in Debug builds. Set to true to bring it back.
+    static let cubsReleased = false
+
     /// paid series in release order (add new ones at the end)
-    static let paid: [Series] = [glow, cubs]
+    static let paid: [Series] = cubsReleased ? [glow, cubs] : [glow]
 
     static func series(id: String) -> Series? { boxed.first { $0.id == id } }
 
