@@ -8,7 +8,7 @@ enum Zone {
     case ears, forehead, cheeks, chin, back, belly, paws, tail
 
     /// places he doesn't like being touched — he says "Mew?!"
-    var disliked: Bool { self == .belly || self == .paws || self == .tail }
+    var disliked: Bool { self == .paws || self == .tail }
 
     /// title, gain (how fast purring builds), cap (max purr),
     /// pitch/rate/rough (sound character), irr (how fast he gets annoyed)
@@ -19,7 +19,7 @@ enum Zone {
         case .forehead: return ("Forehead 😺", 1.0, 0.85, 115, 23, 0.2, 0)
         case .back:     return ("Back 😌", 0.9, 0.75, 85, 21, 0.3, 0)
         case .ears:     return ("Ears 😸", 0.7, 0.55, 145, 19, 0.4, 0)
-        case .belly:    return ("Belly… careful 😼", 0.6, 0.5, 80, 16, 0.8, 0.007)
+        case .belly:    return ("Belly rubs — bliss 😻", 1.4, 1.0, 82, 27, 0.0, 0)
         case .paws:     return ("Paws — not a fan 🙀", 0.3, 0.25, 125, 15, 0.9, 0.010)
         case .tail:     return ("Tail — he hates it 😾", 0.25, 0.2, 130, 14, 1.0, 0.012)
         }
@@ -45,7 +45,42 @@ struct Breed {
     var inner: Color? = nil
     /// pre-rendered art: Glow Fluff and Wild Cubs (GlowArt.swift)
     var glow: GlowLook? = nil
+    /// which copy of this cat (1 = the original look; 2, 3 … get their own accent colour, see CopyVariants)
+    var copy = 1
+    var tint: CopyTint? = nil
     var isBoxed: Bool { outfit != nil || glow != nil }
+    /// tells copies apart: "cocoa" for the first copy, "cocoa#2" for the second …
+    var pickID: String { copy > 1 ? "\(id)#\(copy)" : id }
+
+    /// This cat as its `n`th copy (the same cat when it has no later looks).
+    func copy(_ n: Int) -> Breed {
+        var b = self
+        b.copy = n
+        b.tint = CopyVariants.tint(id, copy: n)
+        return b
+    }
+
+    /// Midnight Star's ear and tail gradient
+    var auroraColors: [Color] {
+        guard let t = tint else { return [Color(hex: 0x5FE0C8), Color(hex: 0x9B7BFF)] }
+        let second = t.accent2 ?? t.accent
+        // Rare and up: a third colour in the middle
+        return (t.colors.count >= 3 ? [t.accent, t.colors[1], second] : [t.accent, second]).map { Color(hex: $0) }
+    }
+
+    /// Uncommon and up: a hint of the accent in the inner ears and cheeks
+    var cheekHint: Color? {
+        guard let t = tint, t.rarity >= .uncommon, t.hue == nil else { return nil }
+        return Color(hex: t.gradient.last ?? t.accent)
+    }
+
+    /// the colours of a rare copy's sparkles and halo
+    var rareColors: [UInt32] {
+        guard let t = tint else { return [] }
+        if let s = t.star { return [t.accent, t.accent2 ?? t.accent, s] }
+        if t.hue != nil { return [0xFFE7A0, 0xFFFFFF, 0xFFC2E0] }
+        return t.gradient
+    }
 
     static let classic: [Breed] = [
         Breed(name: "British Blue", base: Color(hex: 0x9CA1B3), light: Color(hex: 0xD3D6E0), shade: Color(hex: 0x737A8F),
@@ -118,6 +153,42 @@ struct ComicWord {
     var angle: Double
     var size: CGFloat
     var angry: Bool
+    /// which spot around the cat it floats from (see ComicLane); one word per spot at a time
+    var lane = 0
+}
+
+/// Spots around the cat where comic words appear. Most go above the head, where there is room;
+/// a spot takes its next word only once the last one there has faded out completely.
+struct ComicLane {
+    /// start, in units of u from the head centre (x) and the top of the head (y)
+    let x: CGFloat, y: CGFloat
+    /// drift per second; words rise and drift a little outwards
+    let vx: CGFloat, vy: CGFloat
+    /// tilt in degrees
+    let angle: Double
+    /// how often this spot is picked
+    let weight: Int
+
+    static let all: [ComicLane] = [
+        ComicLane(x: 0, y: -0.10, vx: 0, vy: -0.15, angle: 0, weight: 4),             // above the head
+        ComicLane(x: -0.27, y: -0.02, vx: -0.03, vy: -0.14, angle: -9, weight: 3),    // above, left
+        ComicLane(x: 0.27, y: -0.02, vx: 0.03, vy: -0.14, angle: 9, weight: 3),       // above, right
+        ComicLane(x: -0.44, y: 0.26, vx: -0.02, vy: -0.12, angle: -12, weight: 1),    // beside the head, left
+        ComicLane(x: 0.44, y: 0.26, vx: 0.02, vy: -0.12, angle: 12, weight: 1),       // beside the head, right
+    ]
+
+    /// a free spot (weighted towards the top), or nil while every spot still shows a word
+    static func pick(busy: Set<Int>) -> Int? {
+        let free = all.indices.filter { !busy.contains($0) }
+        let total = free.reduce(0) { $0 + all[$1].weight }
+        guard total > 0 else { return nil }
+        var x = Int.random(in: 0..<total)
+        for i in free {
+            x -= all[i].weight
+            if x < 0 { return i }
+        }
+        return free.last
+    }
 }
 
 // MARK: - Cat geometry (shared by drawing and touch handling)
@@ -198,12 +269,16 @@ struct CatArt {
     var phase: Double = 0
     var tailPhase: Double = 0
     var clock: Double = 0
+    /// the cat is saying a sound right now (Glow Fluff and Wild Cubs open their mouth)
+    var meow = false
     var words: [ComicWord] = []
     /// a flat grey shape for cats the player hasn't found yet
     var silhouette = false
     var silhouetteColor = Color(hex: 0xD6CFD0)
     /// drawn on a dark background: comic words and zig-zags switch to light colours
     var onDark = false
+    /// set while drawing, so comic words can be kept inside the screen
+    var screenWidth: CGFloat? = nil
 
     func makeGeo(_ size: CGSize) -> Geo {
         if breed.glow != nil { return glowGeo(size) }
@@ -380,8 +455,8 @@ struct CatArt {
             let s = spow(yn, bodyExp / 2)
             let xn = (p.x - g.bx) / (g.bRX * (0.80 + 0.20 * s) * 1.05)
             if pow(abs(xn), bodyExp) + pow(abs(yn), bodyExp) <= 1 {
-                if abs(p.x - g.bx) < g.bRX * 0.42 && p.y > g.floorY - g.bRY * 0.65 { return .paws }
-                if abs(p.x - g.bx) < g.bRX * 0.45 && yn > -0.2 { return .belly }
+                if abs(p.x - g.bx) < g.bRX * 0.42 && p.y > g.floorY - g.bRY * 0.32 { return .paws }
+                if abs(p.x - g.bx) < g.bRX * 0.55 && yn > -0.3 { return .belly }
                 return .back
             }
         }
@@ -391,6 +466,14 @@ struct CatArt {
     // MARK: - Cat
 
     func drawCat(_ ctx: GraphicsContext, _ size: CGSize) {
+        var art = self
+        art.screenWidth = size.width
+        art.drawCatSized(ctx, size)
+    }
+
+    private func drawCatSized(_ ctx: GraphicsContext, _ size: CGSize) {
+        if !silhouette { drawRarity(ctx, makeGeo(size), behind: true) }
+        defer { if !silhouette { drawRarity(ctx, makeGeo(size), behind: false) } }
         if let look = breed.glow {
             drawGlowCat(ctx, size, look)
             if !silhouette { drawVibesAndWords(ctx, makeGeo(size)) }
@@ -436,7 +519,9 @@ struct CatArt {
             for (i, st) in stars.enumerated() {
                 let tw = 0.7 + 0.3 * CGFloat(sin(clock * (3 + 4 * Double(it)) + Double(i) * 1.7))
                 let size = u * 0.035 * st.2 * tw * (1 + 0.4 * it)
-                ctx.fill(ArtRender.sparkle(pt(g.bx + st.0 * u, g.floorY + st.1 * u), size), with: .color(Color(hex: st.3)))
+                // later copies twinkle in their own colours
+                let c = b.tint.map { t in st.3 == 0x5FE0C8 ? t.accent : st.3 == 0x9B7BFF ? (t.accent2 ?? t.accent) : (t.star ?? st.3) } ?? st.3
+                ctx.fill(ArtRender.sparkle(pt(g.bx + st.0 * u, g.floorY + st.1 * u), size), with: .color(Color(hex: c)))
             }
         }
 
@@ -451,7 +536,7 @@ struct CatArt {
         let tail = poly(tailOutline(g, tc))
         ctx.fill(tail, with: .color(limb))
         if b.pattern == .aurora {
-            ctx.fill(tail, with: .linearGradient(Gradient(colors: [Color(hex: 0x5FE0C8), Color(hex: 0x9B7BFF)]),
+            ctx.fill(tail, with: .linearGradient(Gradient(colors: b.auroraColors),
                                                  startPoint: tc[0], endPoint: tc[tc.count - 1]))
         }
         if b.pattern == .tabby {
@@ -506,7 +591,7 @@ struct CatArt {
                 }
             }
         }
-        ArtRender.drawOutfit(b.outfit, layer: .bodyPattern, in: ctx, geo: g, head: nil, body: body)
+        ArtRender.drawOutfit(b.outfit, tint: b.tint, layer: .bodyPattern, in: ctx, geo: g, head: nil, body: body)
         ctx.stroke(body, with: .color(b.line), style: outline)
 
         // Legs: inner leg lines and haunch curves (kept inside the body outline)
@@ -527,7 +612,7 @@ struct CatArt {
 
         // Outfit on the body (sweater, buttons), then the outline again on top of it
         if ArtRender.hasLayer(b.outfit, .body) {
-            ArtRender.drawOutfit(b.outfit, layer: .body, in: ctx, geo: g, head: nil, body: body)
+            ArtRender.drawOutfit(b.outfit, tint: b.tint, layer: .body, in: ctx, geo: g, head: nil, body: body)
             ctx.stroke(body, with: .color(b.line), style: outline)
         }
 
@@ -545,7 +630,7 @@ struct CatArt {
             ctx.stroke(toes, with: .color(b.detail), style: line(lw * 0.7))
         }
 
-        ArtRender.drawOutfit(b.outfit, layer: .paw, in: ctx, geo: g, head: nil, body: body)
+        ArtRender.drawOutfit(b.outfit, tint: b.tint, layer: .paw, in: ctx, geo: g, head: nil, body: body)
 
         // Ears (behind the head)
         for s in signs {
@@ -557,13 +642,14 @@ struct CatArt {
                 ctx.drawLayer { l in
                     l.clip(to: ear)
                     l.fill(oval(tip, r * 0.42, r * 0.42),
-                           with: .linearGradient(Gradient(colors: [Color(hex: 0x5FE0C8), Color(hex: 0x9B7BFF)]),
+                           with: .linearGradient(Gradient(colors: b.auroraColors),
                                                  startPoint: pt(tip.x - s * r * 0.3, tip.y), endPoint: pt(tip.x + s * r * 0.1, tip.y + r * 0.4)))
                 }
             }
             ctx.stroke(ear, with: .color(b.line), style: outline)
             let innerPts = earPoints(g, s, irr, twitch, k: 0.58)
             ctx.fill(poly(innerPts), with: .color((b.inner ?? b.nose).opacity(0.8)))
+            if let hint = b.cheekHint { ctx.fill(poly(innerPts), with: .color(hint.opacity(0.35))) }
             // fluffy tuft inside the ear
             let ic = pt(innerPts.map(\.x).reduce(0, +) / CGFloat(innerPts.count),
                         innerPts.map(\.y).reduce(0, +) / CGFloat(innerPts.count))
@@ -578,7 +664,7 @@ struct CatArt {
         }
 
         // Collars and scarves sit on the body, under the head
-        ArtRender.drawOutfit(b.outfit, layer: .neck, in: ctx, geo: g, head: nil, body: body)
+        ArtRender.drawOutfit(b.outfit, tint: b.tint, layer: .neck, in: ctx, geo: g, head: nil, body: body)
 
         // Head
         let head = poly(headPoints(g))
@@ -617,7 +703,7 @@ struct CatArt {
                 l.fill(oval(pt(hx, hy + r * 0.40), r * 0.50, r * 0.30), with: .color(b.light))
             }
         }
-        ArtRender.drawOutfit(b.outfit, layer: .headPattern, in: ctx, geo: g, head: head, body: body)
+        ArtRender.drawOutfit(b.outfit, tint: b.tint, layer: .headPattern, in: ctx, geo: g, head: head, body: body)
         ctx.stroke(head, with: .color(b.line), style: outline)
 
         // Chest ruff mark and a little tuft on the crown
@@ -632,7 +718,7 @@ struct CatArt {
                        with: .color(b.line), style: line(lw * 0.8))
         }
 
-        ArtRender.drawOutfit(b.outfit, layer: .face, in: ctx, geo: g, head: head, body: body)
+        ArtRender.drawOutfit(b.outfit, tint: b.tint, layer: .face, in: ctx, geo: g, head: head, body: body)
 
         // Blush
         ctx.drawLayer { l in
@@ -640,6 +726,10 @@ struct CatArt {
             for s in signs {
                 l.fill(oval(pt(hx + s * r * 0.58, hy + r * 0.30), r * 0.16, r * 0.09),
                        with: .color(Color(hex: 0xF0828C).opacity(0.43 * Double(1 - irr))))
+                if let hint = b.cheekHint {
+                    l.fill(oval(pt(hx + s * r * 0.58, hy + r * 0.30), r * 0.16, r * 0.09),
+                           with: .color(hint.opacity(0.22 * Double(1 - irr))))
+                }
             }
         }
 
@@ -743,7 +833,7 @@ struct CatArt {
         }
 
         // Outfit around the neck and on top of the head
-        ArtRender.drawOutfit(b.outfit, layer: .top, in: ctx, geo: g, head: head, body: body)
+        ArtRender.drawOutfit(b.outfit, tint: b.tint, layer: .top, in: ctx, geo: g, head: head, body: body)
 
         drawVibesAndWords(ctx, g)
     }
@@ -783,20 +873,75 @@ struct CatArt {
             ctx.stroke(zz, with: .color(vibe.opacity(0.85 * Double(min(1, joy * 1.5)))), style: line(lw * 1.1))
         }
 
-        // Comic words
+        // Comic words: clear near the cat, fading out as they float away, always inside the screen
         let headTop = hy - r
         for w in words {
             let pop = min(1, w.age / 0.15)
-            let alpha = min(1, (w.life - w.age) / 0.45) * pop
+            let t = min(1, w.age / w.life)
+            let fade = t < 0.35 ? 1 : 1 - pow((t - 0.35) / 0.65, 1.6)
+            let alpha = max(0, fade) * pop
             let scale = 0.6 + 0.4 * pop
+            let ink = w.angry ? Color(hex: onDark ? 0xFF8E93 : 0xC2412F)
+                              : onDark ? Color(hex: 0xF4EEF3).opacity(0.92) : b.line.opacity(0.9)
+            let text = ctx.resolve(Text(w.text).font(.custom("ChalkboardSE-Bold", size: w.size * u)).foregroundColor(ink))
+            let box = text.measure(in: CGSize(width: 1000, height: 1000))
+            var x = hx + w.x * u
+            if let width = screenWidth {
+                let half = box.width / 2 + 10
+                x = min(max(x, half), width - half)
+            }
             ctx.drawLayer { l in
                 l.opacity = alpha
-                l.translateBy(x: hx + w.x * u, y: headTop + w.y * u)
+                l.translateBy(x: x, y: headTop + w.y * u)
                 l.rotate(by: .degrees(w.angle))
                 l.scaleBy(x: CGFloat(scale), y: CGFloat(scale))
-                let ink = w.angry ? Color(hex: onDark ? 0xFF8E93 : 0xC2412F)
-                                  : onDark ? Color(hex: 0xF4EEF3).opacity(0.92) : b.line.opacity(0.9)
-                l.draw(Text(w.text).font(.custom("ChalkboardSE-Bold", size: w.size * u)).foregroundColor(ink), at: .zero)
+                l.draw(text, at: .zero)
+            }
+        }
+    }
+
+    // MARK: - Rare copies (see CopyRarity)
+
+    /// Behind the cat: Legendary copies (and Midnight Star from Uncommon) glow in a soft halo with stars.
+    /// In front: Epic and Legendary copies have sparkles twinkling around them.
+    func drawRarity(_ ctx: GraphicsContext, _ g: Geo, behind: Bool) {
+        guard let t = breed.tint else { return }
+        let colors = breed.rareColors.map { Color(hex: $0) }
+        guard !colors.isEmpty else { return }
+        let u = g.u
+        let center = pt(g.bx, (g.hy - g.r + g.floorY) / 2)
+        let top = g.hy - g.r * 1.2
+        if behind {
+            let halo = t.rarity >= .legendary || (breed.outfit == "midnight" && t.rarity >= .uncommon)
+            guard halo else { return }
+            let strong = t.rarity >= .legendary
+            let pulse = 0.85 + 0.15 * CGFloat(sin(clock * 1.6))
+            let rx = u * 0.62 * pulse, ry = (g.floorY - top) * 0.62 * pulse
+            ctx.drawLayer { l in
+                l.addFilter(.blur(radius: u * 0.04))
+                l.fill(oval(center, rx, ry),
+                       with: .radialGradient(Gradient(colors: colors.map { $0.opacity(strong ? 0.55 : 0.4) } + [.clear]),
+                                             center: center, startRadius: 0, endRadius: max(rx, ry)))
+            }
+            // stars around the halo
+            let count = strong ? 9 : 6
+            for i in 0..<count {
+                let a = Double(i) / Double(count) * 2 * .pi + 0.4
+                let tw = 0.55 + 0.45 * CGFloat(sin(clock * 2.4 + Double(i) * 1.3))
+                let p = pt(center.x + CGFloat(cos(a)) * rx * 0.92, center.y + CGFloat(sin(a)) * ry * 0.92)
+                ctx.fill(ArtRender.sparkle(p, u * 0.026 * tw), with: .color(colors[i % colors.count]))
+            }
+        } else {
+            guard t.rarity >= .epic else { return }
+            let spots: [(CGFloat, CGFloat)] = [(-0.42, 0.1), (0.46, 0.25), (-0.30, 0.62), (0.36, 0.72), (0.05, -0.08), (-0.5, 0.45), (0.52, 0.5)]
+            for (i, s) in spots.enumerated() {
+                // each sparkle fades in and out on its own beat
+                let beat = (clock * 0.7 + Double(i) * 0.37).truncatingRemainder(dividingBy: 1)
+                let tw = CGFloat(max(0, sin(beat * .pi)))
+                guard tw > 0.05 else { continue }
+                let p = pt(g.bx + s.0 * u, top + s.1 * (g.floorY - top))
+                ctx.fill(ArtRender.sparkle(p, u * 0.022 * tw), with: .color(colors[i % colors.count].opacity(0.95)))
+                ctx.fill(ArtRender.sparkle(p, u * 0.009 * tw), with: .color(.white))
             }
         }
     }

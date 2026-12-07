@@ -8,6 +8,8 @@ struct CollectionView: View {
     var onClose: () -> Void
 
     @State private var showOdds = false
+    /// the cat whose looks screen is open (a cat with ×2 or more)
+    @State private var looksOf: String?
     /// the paid series whose odds sheet is open
     @State private var oddsSeries: String?
     @ObservedObject private var schedule = SaleSchedule.shared
@@ -31,6 +33,13 @@ struct CollectionView: View {
         .background(Palette.cream.ignoresSafeArea())
         .foregroundColor(Palette.ink)
         .sheet(isPresented: $showOdds) { OddsSheet(store: store) }
+        .fullScreenCover(isPresented: Binding(get: { looksOf != nil }, set: { if !$0 { looksOf = nil } })) {
+            if let id = looksOf {
+                CopiesView(store: store, id: id,
+                           onPick: { copy in store.pickCopy(id, copy); onPet(id) },
+                           onClose: { looksOf = nil })
+            }
+        }
         .sheet(isPresented: Binding(get: { oddsSeries != nil }, set: { if !$0 { oddsSeries = nil } })) {
             if let s = oddsSeries.flatMap(Catalog.series(id:)) { OddsSheet(store: store, series: s) }
         }
@@ -130,7 +139,7 @@ struct CollectionView: View {
                     if let b = Catalog.breed(id) {
                         let n = store.count(id)
                         if n > 0 {
-                            ownedTile(b, count: n, bonusDots: true)
+                            ownedTile(store.look(id), count: n, bonusDots: true)
                         } else if id == s.secret {
                             secretTile
                         } else {
@@ -195,7 +204,7 @@ struct CollectionView: View {
                     if let b = Catalog.breed(id) {
                         let n = store.count(id)
                         if n > 0 {
-                            ownedTile(b, count: n, bonusDots: true)
+                            ownedTile(store.look(id), count: n, bonusDots: true)
                         } else if id == s.secret {
                             secretTile
                         } else {
@@ -208,7 +217,7 @@ struct CollectionView: View {
     }
 
     private func ownedTile(_ b: Breed, count: Int, bonusDots: Bool = false) -> some View {
-        Button { onPet(b.id) } label: {
+        Button { if store.hasLooks(b.id) { looksOf = b.id } else { onPet(b.id) } } label: {
             VStack(spacing: 4) {
                 CatThumb(breed: b, side: 78)
                 Text(b.name)
@@ -243,7 +252,7 @@ struct CollectionView: View {
         }
         .buttonStyle(.plain)
         .foregroundColor(Palette.ink)
-        .accessibilityLabel("Pet \(b.name)" + (count > 1 ? ", you have \(count)" : "")
+        .accessibilityLabel((store.hasLooks(b.id) ? "\(b.name), \(count) looks" : "Pet \(b.name)") + (count > 1 ? ", you have \(count)" : "")
                             + (bonusDots && count % 3 != 0 ? ", \(3 - count % 3) more for a bonus box" : ""))
     }
 
@@ -280,5 +289,88 @@ struct CollectionView: View {
         .overlay(RoundedRectangle(cornerRadius: 18).strokeBorder(Palette.secretBorder, style: StrokeStyle(lineWidth: 2, dash: [6, 4])))
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Secret cat, 1 in 72, not found yet")
+    }
+}
+
+
+// MARK: - One cat's looks (every copy of it the player has)
+
+/// Opened from My cats for a cat the player has more than once: each copy has its own colour.
+/// Tapping one goes back to petting with that look, which stays until another copy of the cat comes.
+struct CopiesView: View {
+    @ObservedObject var store: CollectionStore
+    let id: String
+    var onPick: (Int) -> Void
+    var onClose: () -> Void
+
+    private let columns = [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)]
+    private var base: Breed { Catalog.breed(id) ?? Breed.classic[0] }
+    private var count: Int { store.count(id) }
+    private var current: Int { store.data.currentCopy(id) }
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                HStack(spacing: 12) {
+                    Button(action: onClose) {
+                        Image(systemName: "chevron.left")
+                            .font(.system(size: 18, weight: .bold))
+                            .foregroundColor(Palette.ink)
+                            .frame(width: 44, height: 44)
+                            .background(Circle().fill(Palette.tile).shadow(color: Palette.ink.opacity(0.08), radius: 5, y: 3))
+                    }
+                    .accessibilityLabel("Back to My cats")
+                    VStack(alignment: .leading, spacing: 0) {
+                        Text(base.name)
+                            .font(.system(size: 30, weight: .heavy))
+                            .accessibilityAddTraits(.isHeader)
+                        Text("\(count) looks · tap one to pet it")
+                            .font(.system(size: 14))
+                            .foregroundColor(Palette.muted)
+                    }
+                    Spacer()
+                }
+                .padding(.horizontal, 4)
+
+                LazyVGrid(columns: columns, spacing: 10) {
+                    ForEach(1...max(1, count), id: \.self) { n in
+                        let on = n == current
+                        let rarity = n > 1 ? CopyRarity(copy: n) : nil
+                        let tierColor = rarity.map { Color(hex: $0.color) } ?? Palette.muted
+                        Button { onPick(n) } label: {
+                            VStack(spacing: 2) {
+                                CatThumb(breed: base.copy(n), side: 90)
+                                Text(rarity?.title ?? "Original")
+                                    .font(.system(size: 12, weight: .heavy))
+                                    .foregroundColor(tierColor)
+                            }
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 10)
+                                .background(RoundedRectangle(cornerRadius: 18).fill(Palette.tile))
+                                .overlay(RoundedRectangle(cornerRadius: 18)
+                                    .strokeBorder(on ? Palette.red : rarity == nil || rarity == .common ? .clear : tierColor.opacity(0.7),
+                                                  lineWidth: on ? 3 : 2))
+                                .overlay(alignment: .topTrailing) {
+                                    if on {
+                                        Image(systemName: "checkmark.circle.fill")
+                                            .font(.system(size: 20))
+                                            .foregroundColor(Palette.red)
+                                            .padding(6)
+                                    }
+                                }
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("\(base.name), \(rarity?.title ?? "original") look" + (on ? ", showing now" : ""))
+                    }
+                }
+                .padding(16)
+                .background(RoundedRectangle(cornerRadius: 24).fill(Palette.card))
+            }
+            .padding(.horizontal, 16)
+            .padding(.top, 12)
+            .padding(.bottom, 32)
+        }
+        .background(Palette.cream.ignoresSafeArea())
+        .foregroundColor(Palette.ink)
     }
 }

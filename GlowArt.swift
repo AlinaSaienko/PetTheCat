@@ -1,10 +1,12 @@
 import SwiftUI
+import UIKit
 
 // Pre-rendered cats: Glow Fluff and Wild Cubs (shared by the app and the widget).
 //
 // Their soft, painted fur can't be drawn live with Canvas, so it is rendered ahead of time
-// in layers: <prefix>_<id>_tail, <prefix>_<id>_body (paws, nose, mouth, whiskers, and fur where
-// the eyes are) and <prefix>_<id>_eyes; Glow Fluff also has a soft halo, glow_<id>_glow.
+// in layers: <prefix>_<id>_tail, <prefix>_<id>_body (paws, nose, whiskers, and fur where the eyes and mouth are)
+// and the face parts: _eyes, _mouth, _purr (closed eyes), _meow (open mouth), _shush_eyes and _shush_mouth.
+// Glow Fluff also has a soft halo, glow_<id>_glow.
 //   Glow Fluff: tools/glow/render.html → glow_<id>_…   Wild Cubs: Figma AI art cut into layers → cubs_<id>_…
 // Each layer covers the design area x −60…260, y −30…290 (room for the blur, so no edge shows); the cat sits on the floor at
 // y ≈ 242, centred on x = 100. Here we place, squish, blink and sway those layers.
@@ -12,7 +14,7 @@ import SwiftUI
 struct GlowLook {
     /// image name part: "peach" → glow_peach_body …
     let asset: String
-    /// colour of the closed "^ ^" eyes
+    /// a dark line colour that suits the cat
     let lid: Color
     /// twinkles around the cat: design x, y, size, colour
     var stars: [(CGFloat, CGFloat, CGFloat, UInt32)] = []
@@ -30,8 +32,6 @@ struct GlowLook {
     var eyes: [CGPoint] = [CGPoint(x: 70, y: 98), CGPoint(x: 130, y: 98)]
     /// half the eye height: the lid travels from eye top to bottom when blinking
     var eyeHalf: CGFloat = 19
-    /// half the width of the closed "^ ^" eyes
-    var lidHalf: CGFloat = 11
     /// touch spots, design units
     var paws: [CGPoint] = [CGPoint(x: 80, y: 237), CGPoint(x: 120, y: 237)]
     var tail: [CGPoint] = [(168, 222), (186, 224), (198, 236), (194, 247), (174, 253), (150, 254), (132, 252)].map { CGPoint(x: $0.0, y: $0.1) }
@@ -43,21 +43,40 @@ struct GlowLook {
 
 extension Breed {
     static let glowFluff: [Breed] = [
-        glow("Peach Puff", "peach", base: 0xFFB27D, light: 0xFFD9B8, shade: 0xF08A5A, line: 0xB8582E, nose: 0xF06A7A, lid: 0xB8582E),
-        glow("Coral Ember", "coral", base: 0xFF5E3A, light: 0xFF9A6B, shade: 0xE2401F, line: 0x8F2410, nose: 0xFFB7A8, lid: 0x8F2410),
-        glow("Bubblegum", "bubblegum", base: 0xF79AD7, light: 0xFFD3F0, shade: 0xD872C4, line: 0x9A3F86, nose: 0xE2557E, lid: 0x9A3F86),
-        glow("Mint Sherbet", "mint", base: 0xA8F0C6, light: 0xE6FFF1, shade: 0x7FD9B5, line: 0x3F8F72, nose: 0xF27A8E, lid: 0x3F8F72),
-        glow("Vanilla Cloud", "vanilla", base: 0xFFEADB, light: 0xFFFFFF, shade: 0xD9AE9C, line: 0xA8857A, nose: 0xF58AA0, lid: 0xA8857A),
+        // eyes, eye half-height and tail hinge were measured on the redrawn layers (design units)
+        glow("Peach Puff", "peach", base: 0xFFB27D, light: 0xFFD9B8, shade: 0xF08A5A, line: 0xB8582E, nose: 0xF06A7A, lid: 0xB8582E,
+             eyes: [(65.0, 110.2), (135.2, 111.6)], half: 18.8, hinge: (155.9, 230.5),
+             tail: [(195, 140), (194, 150), (187, 160), (188, 170), (188, 180), (182, 190), (182, 200), (180, 210), (178, 220), (173, 230)]),
+        glow("Coral Ember", "coral", base: 0xFF5E3A, light: 0xFF9A6B, shade: 0xE2401F, line: 0x8F2410, nose: 0xFFB7A8, lid: 0x8F2410,
+             eyes: [(66.9, 111.6), (133.4, 109.7)], half: 18.3, hinge: (161.6, 231.2),
+             tail: [(179, 130), (192, 140), (188, 150), (186, 160), (185, 170), (186, 180), (184, 190), (182, 200), (180, 210), (178, 220), (172, 230)]),
+        glow("Bubblegum", "bubblegum", base: 0xF79AD7, light: 0xFFD3F0, shade: 0xD872C4, line: 0x9A3F86, nose: 0xE2557E, lid: 0x9A3F86,
+             eyes: [(65.9, 113.5), (134.1, 113.5)], half: 18.8, hinge: (160.6, 231.7),
+             tail: [(192, 130), (198, 140), (195, 150), (192, 160), (189, 170), (186, 180), (186, 190), (184, 200), (182, 210), (180, 220), (174, 230)]),
+        glow("Mint Sherbet", "mint", base: 0xA8F0C6, light: 0xE6FFF1, shade: 0x7FD9B5, line: 0x3F8F72, nose: 0xF27A8E, lid: 0x3F8F72,
+             eyes: [(65.9, 106.6), (134.1, 107.6)], half: 18.8, hinge: (159.7, 229.3),
+             tail: [(194, 140), (188, 150), (186, 160), (186, 170), (184, 180), (184, 190), (184, 200), (182, 210), (180, 220), (175, 230)]),
+        glow("Vanilla Cloud", "vanilla", base: 0xFFEADB, light: 0xFFFFFF, shade: 0xD9AE9C, line: 0xA8857A, nose: 0xF58AA0, lid: 0xA8857A,
+             eyes: [(66.2, 115.1), (133.8, 114.4)], half: 18.1, hinge: (153.3, 222.0),
+             tail: [(180, 130), (183, 140), (186, 150), (180, 160), (182, 170), (182, 180), (178, 190), (176, 200), (174, 210), (172, 220), (167, 230)]),
         glow("Stardust", "stardust", base: 0x4A1C82, light: 0x8B5CD6, shade: 0x1E0A3C, line: 0x5B2AA0, nose: 0xFF8FB8, lid: 0xFF8FB8,
+             eyes: [(65.9, 115.1), (134.1, 115.1)], half: 20.2, hinge: (159.9, 237.3),
+             tail: [(198, 140), (197, 150), (194, 160), (192, 170), (188, 180), (188, 190), (188, 200), (186, 210), (182, 220), (176, 230)],
              stars: [(22, 40, 7, 0xFFF6D8), (178, 52, 5, 0xFFFFFF), (190, 150, 6, 0xFFE8A8), (10, 140, 4, 0xFFFFFF)])
     ]
 
     private static func glow(_ name: String, _ id: String, base: UInt32, light: UInt32, shade: UInt32, line: UInt32,
-                             nose: UInt32, lid: UInt32, stars: [(CGFloat, CGFloat, CGFloat, UInt32)] = []) -> Breed {
+                             nose: UInt32, lid: UInt32, eyes: [(CGFloat, CGFloat)], half: CGFloat, hinge: (CGFloat, CGFloat),
+                             tail: [(CGFloat, CGFloat)], stars: [(CGFloat, CGFloat, CGFloat, UInt32)] = []) -> Breed {
         var b = Breed(name: name, base: Color(hex: base), light: Color(hex: light), shade: Color(hex: shade),
                       mark: Color(hex: shade), line: Color(hex: line), detail: Color(hex: line),
                       eye: Color(hex: 0xFFB36B), nose: Color(hex: nose), pattern: .solid, id: id)
-        b.glow = GlowLook(asset: id, lid: Color(hex: lid), stars: stars, chip: [Color(hex: light), Color(hex: base), Color(hex: shade)])
+        b.glow = GlowLook(asset: id, lid: Color(hex: lid), stars: stars, chip: [Color(hex: light), Color(hex: base), Color(hex: shade)],
+                          tailBase: CGPoint(x: hinge.0, y: hinge.1),
+                          // a gentle sway: the painted tail shows a seam at the body if it swings far
+                          tailSwing: 0.5,
+                          eyes: eyes.map { CGPoint(x: $0.0, y: $0.1) }, eyeHalf: half,
+                          tail: tail.map { CGPoint(x: $0.0, y: $0.1) })
         return b
     }
 
@@ -66,27 +85,27 @@ extension Breed {
     static let wildCubs: [Breed] = [
         cub("Tora", "tiger", base: 0xF4A04A, light: 0xFFEBD2, shade: 0xB8621F, line: 0x6E3A14, nose: 0xF28B8B, lid: 0x5A2A12,
             eyes: [(64.5, 113.5), (135.5, 112.1)], half: 20, hinge: (169.8, 232.3),
-            tail: [(174, 170), (176, 180), (180, 190), (180, 200), (179, 210), (177, 220), (174, 230)],
+            tail: [(173, 170), (176, 180), (180, 190), (182, 200), (182, 210), (178, 222)],
             ears: [(54, 38), (146, 36)]),
         cub("Sunny", "lion", base: 0xF2B65A, light: 0xFFF0D6, shade: 0xC9822E, line: 0x7A4A18, nose: 0xF29A8B, lid: 0x6A3A14,
             eyes: [(67.4, 119.8), (132.6, 121.2)], half: 17, hinge: (168.4, 227.4),
-            tail: [(174, 169), (175, 179), (175, 189), (173, 199), (169, 209), (168, 219)],
+            tail: [(178, 170), (178, 180), (178, 190), (176, 200), (171, 212)],
             ears: [(50, 42), (150, 42)]),
         cub("Dotty", "leopard", base: 0xF0CF8A, light: 0xFFF4DE, shade: 0x8A5A2A, line: 0x6A4420, nose: 0xF29A9A, lid: 0x5A3A1A,
             eyes: [(64.3, 114.4), (135.7, 113.4)], half: 20, hinge: (169.4, 229.3),
-            tail: [(176, 166), (177, 176), (180, 186), (185, 196), (183, 206), (179, 216), (176, 226), (171, 236)],
+            tail: [(176, 170), (178, 180), (183, 190), (184, 200), (188, 210), (190, 220), (180, 230)],
             ears: [(54, 38), (147, 36)]),
         cub("Mocha", "puma", base: 0xD9A877, light: 0xFBEBD8, shade: 0x8E5E36, line: 0x5A3620, nose: 0xE8908C, lid: 0x5A3620,
             eyes: [(68.2, 108.5), (131.8, 106.6)], half: 19, hinge: (171.3, 231.1),
-            tail: [(179, 169), (182, 179), (184, 189), (186, 199), (183, 209), (180, 219), (176, 229)],
+            tail: [(184, 170), (186, 180), (186, 190), (186, 200), (186, 210), (180, 222)],
             ears: [(56, 40), (147, 36)]),
         cub("Shadow", "panther", base: 0x2E2838, light: 0x4A4258, shade: 0x15121C, line: 0x0E0B12, nose: 0xE59AAE, lid: 0xE2A6BA,
             eyes: [(65.1, 108.8), (134.9, 102.2)], half: 20, hinge: (170.0, 236.9),
-            tail: [(181, 155), (182, 165), (186, 175), (196, 185), (196, 195), (191, 205), (184, 215), (180, 225), (174, 235)],
+            tail: [(178, 150), (181, 160), (184, 170), (194, 180), (196, 190), (194, 200), (188, 210), (191, 220), (180, 232)],
             ears: [(63, 42), (142, 36)]),
         cub("Rosé", "rose", base: 0xF7A8C4, light: 0xFFE3EE, shade: 0xD9709A, line: 0x9A3A62, nose: 0xF27A9A, lid: 0x9A3A62,
             eyes: [(67.3, 108.3), (132.7, 104.1)], half: 19, hinge: (171.5, 231.5),
-            tail: [(188, 119), (188, 129), (183, 139), (175, 149), (179, 159), (184, 169), (186, 179), (185, 189), (180, 199), (176, 209), (172, 219)],
+            tail: [(192, 120), (192, 130), (182, 140), (179, 150), (182, 160), (184, 170), (186, 180), (184, 190), (182, 200), (179, 210), (174, 220)],
             ears: [(56, 39), (148, 36)],
             stars: [(20, 70, 6, 0xFFD6E6), (12, 160, 4, 0xFFFFFF), (206, 70, 4, 0xFFFFFF)])
     ]
@@ -105,7 +124,7 @@ extension Breed {
                           tailBase: CGPoint(x: hinge.0, y: hinge.1),
                           // painted tails show a seam if they swing far, so cubs sway gently
                           tailSwing: 0.6,
-                          eyes: pts(eyes), eyeHalf: half, lidHalf: half * 0.7,
+                          eyes: pts(eyes), eyeHalf: half,
                           paws: [CGPoint(x: 84, y: 236), CGPoint(x: 116, y: 236)],
                           tail: pts(tail), ears: pts(ears))
         return b
@@ -147,7 +166,7 @@ extension CatArt {
         let x = q.x, y = q.y
         func near(_ c: CGPoint, _ d: CGFloat) -> Bool { hypot(x - c.x, y - c.y) < d }
         if look.paws.contains(where: { near($0, 17) }) { return .paws }
-        if look.tail.contains(where: { near($0, 15) }) { return .tail }
+        if look.tail.contains(where: { near($0, look.halo ? 18 : 15) }) { return .tail }
         if look.ears.contains(where: { near($0, 18) }) { return .ears }
         let top = (look.ears.map(\.y).min() ?? 34) + 2
         guard x > 6, x < 194, y > top, y < 248 else { return nil }
@@ -207,67 +226,129 @@ extension CatArt {
         }
 
         // tail sways around where it leaves the body; faster when annoyed
-        let ang = (CGFloat(sin(tailPhase)) * (0.05 + 0.05 * intensity) + CGFloat(sin(tailPhase * 2)) * 0.14 * irritation) * look.tailSwing
+        let ang = (CGFloat(sin(tailPhase)) * (0.05 + 0.05 * intensity) + CGFloat(sin(tailPhase * 2)) * 0.09 * irritation) * look.tailSwing
         let base = sp(look.tailBase.x, look.tailBase.y)
-        // the soft glow around body and tail stays put; only the tail itself sways
-        if look.halo { c.draw(layer("glow"), in: frame) }
+        // The tail bends rather than turning stiffly: it stays still where it touches the body and
+        // swings fully at the tip, so no gap opens at the joint. The painted tail also holds a strip
+        // of body fur along its edge; that strip touches the body, so it stays put too. The glow
+        // around the tail bends with it.
         c.drawLayer { l in
-            l.translateBy(x: base.x, y: base.y)
-            l.rotate(by: .radians(Double(ang)))
-            l.translateBy(x: -base.x, y: -base.y)
+            if ang != 0, #available(iOS 17, *), let bend = TailBend.weights(look) {
+                let cell = frame.width / CGFloat(TailBend.cells)
+                l.addFilter(.distortionShader(
+                    ShaderLibrary.tailBend(.float2(base), .float(Float(ang)), .float2(frame.origin), .float(Float(cell)),
+                                           .float(Float(TailBend.cells)), .floatArray(bend)),
+                    maxSampleOffset: CGSize(width: 24 * k, height: 24 * k)))
+            }
+            if look.halo { l.draw(layer("glow"), in: frame) }
             l.draw(layer("tail"), in: frame)
         }
         c.draw(layer("body"), in: frame)
 
-        // eyes: close happily while purring, blink now and then, half-shut when annoyed
+        // the face is drawn on top of the body in layers:
+        //   normal = eyes + mouth · purring = purr (closed ^ ^ eyes) + mouth
+        //   meowing = eyes + meow (open mouth) · annoyed = shush_eyes + shush_mouth
         let blinkT = clock.truncatingRemainder(dividingBy: 4.3)
         let blink: CGFloat = blinkT < 0.14 ? CGFloat(abs(blinkT - 0.07) / 0.07) : 1
-        let openBase: CGFloat = irritation > 0.5 ? 0.55 : max(0, 1 - intensity * 1.4)
-        let open = openBase * blink
-        if open >= 0.15 {
-            if open >= 0.98 {
-                c.draw(layer("eyes"), in: frame)   // fully open: no lid, so the soft eye glow stays round
-            } else {
-                c.drawLayer { l in
-                    // erase everything above each eye's lid with a soft edge (a hard clip left a straight line);
-                    // each eye gets its own column, so eyes at different heights close together
-                    let soft = 3 * k
-                    l.draw(layer("eyes"), in: frame)
-                    l.blendMode = .destinationOut
-                    let xs = look.eyes.map { sp($0.x, 0).x }
-                    for (i, e) in look.eyes.enumerated() {
-                        let left = i == 0 ? frame.minX : (xs[i - 1] + xs[i]) / 2
-                        let right = i == xs.count - 1 ? frame.maxX : (xs[i] + xs[i + 1]) / 2
-                        let eyeTop = sp(0, e.y - look.eyeHalf).y, eyeBottom = sp(0, e.y + look.eyeHalf).y
-                        let lid = eyeTop + (1 - open) * (eyeBottom - eyeTop) * 0.75
-                        l.fill(Path(CGRect(x: left, y: frame.minY, width: right - left, height: lid - soft - frame.minY)),
-                               with: .color(.black))
-                        l.fill(Path(CGRect(x: left, y: lid - soft, width: right - left, height: soft * 2)),
-                               with: .linearGradient(Gradient(colors: [.black, .clear]),
-                                                     startPoint: CGPoint(x: 0, y: lid - soft), endPoint: CGPoint(x: 0, y: lid + soft)))
-                    }
+        let annoyed = irritation > 0.5
+        let open = max(0, 1 - intensity * 1.4) * blink
+        // a later copy's eye colour (hue turn); Uncommon and up: the second eye has its own colour
+        let eyeXs = look.eyes.map { sp($0.x, 0).x }
+        func column(_ i: Int) -> CGRect {
+            let left = i == 0 ? frame.minX : (eyeXs[i - 1] + eyeXs[i]) / 2
+            let right = i == eyeXs.count - 1 ? frame.maxX : (eyeXs[i] + eyeXs[i + 1]) / 2
+            return CGRect(x: left, y: frame.minY, width: right - left, height: frame.height)
+        }
+        func eyes(_ l: GraphicsContext, _ part: String) {
+            let h1 = breed.tint?.hue, h2 = breed.tint?.hue2 ?? h1
+            guard h1 != nil else { l.draw(layer(part), in: frame); return }
+            for i in look.eyes.indices {
+                l.drawLayer { e in
+                    e.clip(to: Path(column(i)))
+                    if let h = i == 0 ? h1 : h2 { e.addFilter(.hueRotation(.degrees(h))) }
+                    e.draw(layer(part), in: frame)
                 }
-            }
-            if irritation > 0.5 {   // cross little brows
-                let k2 = look.eyeHalf / 19
-                for (i, e) in look.eyes.enumerated() {
-                    let s: CGFloat = i == 0 ? -1 : 1    // outer side of this eye
-                    var p = Path()
-                    p.move(to: sp(e.x + s * 12 * k2, e.y - 22 * k2))
-                    p.addLine(to: sp(e.x - s * 10 * k2, e.y - 16 * k2))
-                    c.stroke(p, with: .color(look.lid.opacity(0.8)), style: StrokeStyle(lineWidth: 2.4 * k, lineCap: .round))
-                }
-            }
-        } else {
-            let content = intensity > 0.4
-            let d = look.lidHalf / 11
-            for e in look.eyes {
-                let y = e.y + 2 * d
-                var p = Path()
-                p.move(to: sp(e.x - look.lidHalf, y))
-                p.addQuadCurve(to: sp(e.x + look.lidHalf, y), control: sp(e.x, y + (content ? -12 : 8) * d))
-                c.stroke(p, with: .color(look.lid), style: StrokeStyle(lineWidth: 2.6 * k, lineCap: .round))
             }
         }
+
+        if annoyed {
+            c.drawLayer { l in eyes(l, "shush_eyes") }
+        } else if open < 0.15 {
+            c.draw(layer("purr"), in: frame)
+        } else if open >= 0.98 {
+            c.drawLayer { l in eyes(l, "eyes") }   // fully open: no lid, so the soft eye glow stays round
+        } else {
+            c.drawLayer { l in
+                // erase everything above each eye's lid with a soft edge (a hard clip left a straight line);
+                // each eye gets its own column, so eyes at different heights close together
+                let soft = 3 * k
+                eyes(l, "eyes")
+                l.blendMode = .destinationOut
+                for (i, e) in look.eyes.enumerated() {
+                    let col = column(i)
+                    let eyeTop = sp(0, e.y - look.eyeHalf).y, eyeBottom = sp(0, e.y + look.eyeHalf).y
+                    let lid = eyeTop + (1 - open) * (eyeBottom - eyeTop) * 0.75
+                    l.fill(Path(CGRect(x: col.minX, y: frame.minY, width: col.width, height: lid - soft - frame.minY)),
+                           with: .color(.black))
+                    l.fill(Path(CGRect(x: col.minX, y: lid - soft, width: col.width, height: soft * 2)),
+                           with: .linearGradient(Gradient(colors: [.black, .clear]),
+                                                 startPoint: CGPoint(x: 0, y: lid - soft), endPoint: CGPoint(x: 0, y: lid + soft)))
+                }
+            }
+        }
+        c.draw(layer(annoyed ? "shush_mouth" : meow ? "meow" : "mouth"), in: frame)
+    }
+}
+
+/// How much each spot of a painted tail moves as it sways: 0 where it touches the body, rising to 1
+/// well away from it (a grid over the 320-unit art, worked out once per cat from the body layer).
+enum TailBend {
+    static let cells = 80      // 4 design units each
+    private static var cache: [String: [Float]] = [:]
+    private static let lock = NSLock()
+
+    static func weights(_ look: GlowLook) -> [Float]? {
+        let name = "\(look.prefix)_\(look.asset)_body"
+        lock.lock(); defer { lock.unlock() }
+        if let w = cache[name] { return w }
+        guard let img = UIImage(named: name)?.cgImage else { return nil }
+        let n = cells
+        var alpha = [UInt8](repeating: 0, count: n * n)
+        guard let ctx = CGContext(data: &alpha, width: n, height: n, bitsPerComponent: 8, bytesPerRow: n,
+                                  space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.alphaOnly.rawValue) else { return nil }
+        ctx.interpolationQuality = .high
+        ctx.draw(img, in: CGRect(x: 0, y: 0, width: n, height: n))   // rows come out top-down
+        // distance to the body in cells (two-pass chamfer)
+        var d = alpha.map { $0 > 90 ? Float(0) : Float(1e6) }
+        let diag: Float = 1.414
+        for y in 0..<n { for x in 0..<n {
+            var v = d[y * n + x]
+            if x > 0 { v = min(v, d[y * n + x - 1] + 1) }
+            if y > 0 {
+                v = min(v, d[(y - 1) * n + x] + 1)
+                if x > 0 { v = min(v, d[(y - 1) * n + x - 1] + diag) }
+                if x < n - 1 { v = min(v, d[(y - 1) * n + x + 1] + diag) }
+            }
+            d[y * n + x] = v
+        } }
+        for y in stride(from: n - 1, through: 0, by: -1) { for x in stride(from: n - 1, through: 0, by: -1) {
+            var v = d[y * n + x]
+            if x < n - 1 { v = min(v, d[y * n + x + 1] + 1) }
+            if y < n - 1 {
+                v = min(v, d[(y + 1) * n + x] + 1)
+                if x < n - 1 { v = min(v, d[(y + 1) * n + x + 1] + diag) }
+                if x > 0 { v = min(v, d[(y + 1) * n + x - 1] + diag) }
+            }
+            d[y * n + x] = v
+        } }
+        // Glow tails are long and fluffy: they reach full swing 40 units out; the cubs' short tails by 24
+        let reach: Float = look.halo ? 40 : 24
+        let unit = Float(320) / Float(n)
+        let w = d.map { v -> Float in
+            let t = max(0, min(1, (v * unit - 2) / (reach - 2)))
+            return t * t * (3 - 2 * t)
+        }
+        cache[name] = w
+        return w
     }
 }

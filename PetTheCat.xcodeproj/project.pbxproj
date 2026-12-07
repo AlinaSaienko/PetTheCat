@@ -7,6 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		F2000000000000000000F010 /* TailBend.metal in Sources */ = {isa = PBXBuildFile; fileRef = F1000000000000000000F010 /* TailBend.metal */; };
 		29A1272530B4E49600AB09A3 /* PetTheCatApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 29A1272330B4E49600AB09A3 /* PetTheCatApp.swift */; };
 		29A1272630B4E49600AB09A3 /* FurField.swift in Sources */ = {isa = PBXBuildFile; fileRef = 29A1272230B4E49600AB09A3 /* FurField.swift */; };
 		29A1272730B4E49600AB09A3 /* Purr.swift in Sources */ = {isa = PBXBuildFile; fileRef = 29A1272430B4E49600AB09A3 /* Purr.swift */; };
@@ -70,6 +71,7 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
+		F1000000000000000000F010 /* TailBend.metal */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.metal; path = TailBend.metal; sourceTree = "<group>"; };
 		29A1272130B4E49600AB09A3 /* ContentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentView.swift; sourceTree = "<group>"; };
 		29A1272230B4E49600AB09A3 /* FurField.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FurField.swift; sourceTree = "<group>"; };
 		29A1272330B4E49600AB09A3 /* PetTheCatApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PetTheCatApp.swift; sourceTree = "<group>"; };
@@ -131,6 +133,7 @@
 			children = (
 				B1000000000000000000F001 /* CatArt.swift */,
 				F1000000000000000000F001 /* GlowArt.swift */,
+				F1000000000000000000F010 /* TailBend.metal */,
 				F1000000000000000000F002 /* Shop.swift */,
 				F1000000000000000000F003 /* Backend.swift */,
 				F1000000000000000000F004 /* ShopView.swift */,
@@ -330,6 +333,7 @@
 				D0000000000000000000000D /* BoxScreens.swift in Sources */,
 				D0000000000000000000000F /* CollectionView.swift in Sources */,
 				F2000000000000000000F001 /* GlowArt.swift in Sources */,
+				F2000000000000000000F010 /* TailBend.metal in Sources */,
 				F2000000000000000000F003 /* Shop.swift in Sources */,
 				F2000000000000000000F004 /* Backend.swift in Sources */,
 				F2000000000000000000F005 /* ShopView.swift in Sources */,
@@ -423,7 +427,7 @@
 				CLANG_ENABLE_MODULES = YES;
 				CODE_SIGN_ENTITLEMENTS = PetTheCat.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = 2;
 				DEVELOPMENT_TEAM = 9ZZNSQLLJT;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "PetTheCat-Info.plist";
@@ -454,7 +458,7 @@
 				CLANG_ENABLE_MODULES = YES;
 				CODE_SIGN_ENTITLEMENTS = PetTheCat.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = 2;
 				DEVELOPMENT_TEAM = 9ZZNSQLLJT;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "PetTheCat-Info.plist";
@@ -483,7 +487,7 @@
 				CLANG_ENABLE_MODULES = YES;
 				CODE_SIGN_ENTITLEMENTS = PetTheCatWidget/PetTheCatWidget.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = 2;
 				DEVELOPMENT_TEAM = 9ZZNSQLLJT;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = PetTheCatWidget/Info.plist;
@@ -514,7 +518,7 @@
 				CLANG_ENABLE_MODULES = YES;
 				CODE_SIGN_ENTITLEMENTS = PetTheCatWidget/PetTheCatWidget.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = 2;
 				DEVELOPMENT_TEAM = 9ZZNSQLLJT;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = PetTheCatWidget/Info.plist;

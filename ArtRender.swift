@@ -64,14 +64,20 @@ enum ArtRender {
     static func draw(_ part: ArtPart, in ctx: GraphicsContext, map: Mapper, kx: CGFloat, ky: CGFloat, clip: Path?) {
         let p = path(part.shape, map, kx, ky)
         let k = (kx + ky) / 2
+        let box = p.boundingRect
+        func shading(_ solid: UInt32, _ gradient: [UInt32]?) -> GraphicsContext.Shading {
+            guard let gradient, gradient.count > 1 else { return .color(Color(hex: solid).opacity(part.opacity)) }
+            return .linearGradient(Gradient(colors: gradient.map { Color(hex: $0).opacity(part.opacity) }),
+                                   startPoint: CGPoint(x: box.minX, y: box.minY), endPoint: CGPoint(x: box.maxX, y: box.maxY))
+        }
         func paint(_ c: GraphicsContext) {
             if let fill = part.fill {
-                c.fill(p, with: .color(Color(hex: fill).opacity(part.opacity)))
+                c.fill(p, with: shading(fill, part.fillGradient))
             }
             if let stroke = part.stroke {
                 let style = StrokeStyle(lineWidth: part.width * k, lineCap: part.butt ? .butt : .round, lineJoin: .round,
                                         dash: (part.dash ?? []).map { $0 * k })
-                c.stroke(p, with: .color(Color(hex: stroke).opacity(part.opacity)), style: style)
+                c.stroke(p, with: shading(stroke, part.strokeGradient), style: style)
             }
         }
         if let clip {
@@ -85,8 +91,8 @@ enum ArtRender {
     }
 
     /// Draws one layer of a cat's outfit.
-    static func drawOutfit(_ outfit: String?, layer: ArtLayer, in ctx: GraphicsContext, geo g: Geo, head: Path?, body: Path?) {
-        for part in OutfitArt.parts(outfit) where part.layer == layer {
+    static func drawOutfit(_ outfit: String?, tint: CopyTint? = nil, layer: ArtLayer, in ctx: GraphicsContext, geo g: Geo, head: Path?, body: Path?) {
+        for part in OutfitArt.parts(outfit, tint: tint) where part.layer == layer {
             let m = mapper(g, part.anchor)
             let clip: Path? = part.clip == .head ? head : part.clip == .body ? body : nil
             draw(part, in: ctx, map: m.map, kx: m.kx, ky: m.ky, clip: clip)

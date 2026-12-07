@@ -118,8 +118,20 @@ final class Purr {
     func play(_ effect: Effect) {
         guard let buffer = fxBuffers[effect] else { return }
         guard engine.isRunning else { restart(); return }
-        fxPlayer.scheduleBuffer(buffer, at: nil, options: [], completionHandler: nil)
+        // a new jingle replaces the one still ringing instead of queueing behind it
+        fxPlayer.scheduleBuffer(buffer, at: nil, options: effect == .jingle ? .interrupts : [], completionHandler: nil)
         if !fxPlayer.isPlaying { fxPlayer.play() }
+    }
+
+    /// Silences everything right away: bells and chimes (queued ones too), meows, the purr and its vibration.
+    /// Called when the player picks another cat or a screen or pop-up opens.
+    func stopAll() {
+        if engine.isRunning {
+            fxPlayer.stop()      // also drops buffers still waiting to play
+            voicePlayer.stop()
+        }
+        level = 0                // the purr fades out within a few milliseconds
+        haptics.setLevel(0)
     }
 
     /// a short meow or hiss in this cat's voice

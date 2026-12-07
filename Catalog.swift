@@ -132,7 +132,19 @@ enum Catalog {
 
     static func series(of id: String) -> Series? { boxed.first { $0.designs.contains(id) } }
 
-    static func breed(_ id: String) -> Breed? { Breed.all.first { $0.id == id } }
+    /// A cat by id, or one copy of it by pick id ("cocoa#2" = the 2nd Cocoa, in its own colour).
+    static func breed(_ id: String) -> Breed? {
+        let (base, n) = splitPick(id)
+        guard let b = Breed.all.first(where: { $0.id == base }) else { return nil }
+        return n > 1 ? b.copy(n) : b
+    }
+
+    /// "cocoa#2" → ("cocoa", 2), "cocoa" → ("cocoa", 1)
+    static func splitPick(_ pick: String) -> (id: String, copy: Int) {
+        let parts = pick.split(separator: "#", maxSplits: 1)
+        guard parts.count == 2, let n = Int(parts[1]), n > 0 else { return (pick, 1) }
+        return (String(parts[0]), n)
+    }
 
     static func isClassic(_ id: String) -> Bool { classic.designs.contains(id) }
 
@@ -213,6 +225,17 @@ struct CollectionData: Codable, Equatable {
     var paidLastOpened: [String: String]?
     /// paid series whose shop tab has been opened (the shop button shows a dot for a new one)
     var shopSeenSeries: [String]?
+    /// cat id → [copy the player picked on its looks screen, how many they had then].
+    /// A cat shows its newest copy's look unless the player picked another one since that copy came.
+    var copyPick: [String: [Int]]?
+
+    /// which copy's look a cat shows right now (1 = the original)
+    func currentCopy(_ id: String) -> Int {
+        let n = count(id)
+        guard n > 1, CopyVariants.hasVariants(id) else { return 1 }
+        if let p = copyPick?[id], p.count == 2, p[1] == n, (1...n).contains(p[0]) { return p[0] }
+        return n
+    }
 
     var glowEarned: Int { earned(Catalog.glow) }
     var glowUnopened: Int { unopened(Catalog.glow) }
@@ -255,7 +278,11 @@ struct CollectionData: Codable, Equatable {
     func unopened(_ s: Series) -> Int { max(0, earned(s) - openedBoxes(s)) }
 
     func count(_ id: String) -> Int { Catalog.isClassic(id) ? 1 : (owned[id] ?? 0) }
-    func isOwned(_ id: String) -> Bool { count(id) > 0 }
+    /// also takes a pick id: "cocoa#2" is owned once there are 2 Cocoas
+    func isOwned(_ id: String) -> Bool {
+        let p = Catalog.splitPick(id)
+        return count(p.id) >= p.copy
+    }
 }
 
 enum SharedCollection {

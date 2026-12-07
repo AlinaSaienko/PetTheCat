@@ -206,10 +206,24 @@ final class CollectionStore: ObservableObject {
     func isOwned(_ id: String) -> Bool { data.isOwned(id) }
     func isNew(_ id: String) -> Bool { isOwned(id) && !data.seen.contains(id) }
 
-    var selectedBreed: Breed { Catalog.breed(data.selected) ?? Breed.classic[0] }
+
+    var selectedBreed: Breed { look(Catalog.splitPick(data.selected).id) }
+
+    /// A cat as it looks right now: its newest copy, or the copy picked on its looks screen.
+    func look(_ id: String) -> Breed {
+        guard let b = Catalog.breed(id) else { return Breed.classic[0] }
+        let n = data.currentCopy(id)
+        return n > 1 ? b.copy(n) : b
+    }
+
+    /// Does this cat have more than one look to choose from (My cats opens its looks screen)?
+    func hasLooks(_ id: String) -> Bool { count(id) > 1 && CopyVariants.hasVariants(id) }
 
     /// classic first, then boxed cats the player owns, in series order
     var ownedBreeds: [Breed] { Breed.all.filter { isOwned($0.id) } }
+
+    /// The bottom picker: one entry per cat, in the look it has right now.
+    var pickerBreeds: [Breed] { ownedBreeds.map { look($0.id) } }
 
     var foundInSeries: Int { series.designs.filter { isOwned($0) }.count }
     /// has the player bought a box or pass of this paid series (on any of their devices)?
@@ -306,7 +320,18 @@ final class CollectionStore: ObservableObject {
 
     // MARK: Selection
 
+    /// Picks which copy's look a cat shows; it keeps that look until another copy of it comes.
+    func pickCopy(_ id: String, _ copy: Int) {
+        guard hasLooks(id), (1...count(id)).contains(copy) else { return }
+        var d = data
+        var m = d.copyPick ?? [:]
+        m[id] = [copy, count(id)]
+        d.copyPick = m
+        update(d)
+    }
+
     func select(_ id: String) {
+        let id = Catalog.splitPick(id).id
         guard isOwned(id), data.selected != id else { return }
         var d = data
         d.selected = id
@@ -397,6 +422,12 @@ final class CollectionStore: ObservableObject {
         }
         if let r = remote.shopSeenSeries {
             d.shopSeenSeries = Array(Set(d.shopSeenSeries ?? []).union(r)).sorted()
+        }
+        if let r = remote.copyPick {
+            // the newer pick wins (made with more copies); a tie keeps this device's
+            var m = d.copyPick ?? [:]
+            for (k, v) in r where v.count == 2 && (m[k]?.count != 2 || v[1] > m[k]![1]) { m[k] = v }
+            d.copyPick = m
         }
         if d.playerID == nil { d.playerID = remote.playerID }
         update(d)

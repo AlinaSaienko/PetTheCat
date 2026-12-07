@@ -29,6 +29,8 @@ struct ContentView: View {
     @State private var wordTimer: Double = 0
     @State private var chimeTimer: Double = 0
     @State private var voiceTimer: Double = 0
+    /// seconds left with the mouth open after a meow
+    @State private var meowTimer: Double = 0
 
     // Phase 2 screens
     @State private var showPopup = false
@@ -37,6 +39,9 @@ struct ContentView: View {
     @State private var showOdds = false
     @State private var themeOpen = false
     @State private var showShop = false
+    /// Debug builds: pocketpurr://looks shows every cat's copy looks, from Common to Legendary
+    @State private var showLooksPreview = false
+    @State private var looksQuery: URL?
     /// the one-time "New: Glow Fluff" pop-up (any newly released paid series)
     @State private var introSeries: Series?
     /// what the shop opens on when the intro pop-up sends the player there
@@ -52,7 +57,7 @@ struct ContentView: View {
     /// the cat as it looks right now (drawing + hit-testing live in CatArt.swift)
     private var art: CatArt {
         CatArt(breed: breed, intensity: intensity, irritation: irritation, squish: squish, lean: lean,
-               touching: touching, zone: zone, phase: phase, tailPhase: tailPhase, clock: clock, words: words,
+               touching: touching, zone: zone, phase: phase, tailPhase: tailPhase, clock: clock, meow: meowTimer > 0, words: words,
                onDark: colorScheme == .dark)
     }
 
@@ -161,8 +166,11 @@ struct ContentView: View {
         .onReceive(timer) { _ in tick() }
         .onAppear { checkBoxes() }
         .onChange(of: scenePhase) { p in
-            if p == .active { checkBoxes() }
+            if p == .active { checkBoxes() } else { hush() }
         }
+        // every sound stops when another cat is picked or anything opens over the cat
+        .onChange(of: breed.pickID) { _ in hush() }
+        .onChange(of: covered) { c in if c { hush() } }
         .onOpenURL { url in openLink(url) }
         .fullScreenCover(isPresented: $opening, onDismiss: showIntroSoon) {
             BoxOpeningView(store: store,
@@ -197,6 +205,7 @@ struct ContentView: View {
                      startWithPass: shopStart?.pass ?? false)
         }
         .sheet(isPresented: $showOdds) { OddsSheet(store: store, series: boxSeries) }
+        .sheet(isPresented: $showLooksPreview) { LooksPreview(url: looksQuery) }
     }
 
     // MARK: - Top bar: collection, hint, gift
@@ -296,7 +305,7 @@ struct ContentView: View {
         ScrollViewReader { proxy in
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 12) {
-                    ForEach(store.ownedBreeds, id: \.id) { b in
+                    ForEach(store.pickerBreeds, id: \.id) { b in
                         let selected = b.id == breed.id
                         let isNew = store.isNew(b.id)
                         Button { store.select(b.id) } label: {
@@ -305,6 +314,15 @@ struct ContentView: View {
                                     .fill(chipFill(b))
                                     .frame(width: 22, height: 22)
                                     .overlay(Circle().stroke(Palette.chipInk.opacity(0.15), lineWidth: 1))
+                                    .overlay(alignment: .bottomTrailing) {
+                                        // a later copy: a dot in its own accent colour
+                                        if let t = b.tint, t.hue == nil {
+                                            Circle().fill(Color(hex: t.star ?? t.accent))
+                                                .frame(width: 10, height: 10)
+                                                .overlay(Circle().stroke(Palette.chip, lineWidth: 1.5))
+                                                .offset(x: 3, y: 3)
+                                        }
+                                    }
                                 Text(b.name).font(.system(size: 16))
                                 if let s = Catalog.series(of: b.id), s.paid != nil { SeriesMark(series: s) } else if b.isBoxed { SnowflakeMark() }
                             }
@@ -346,7 +364,7 @@ struct ContentView: View {
                 .init(color: Color(hex: 0x3A3438), location: 0.75), .init(color: Color(hex: 0x3A3438), location: 1)]),
                 center: .center))
         case "midnight":
-            return AnyShapeStyle(LinearGradient(colors: [Color(hex: 0x1E2547), Color(hex: 0x9B7BFF)], startPoint: .top, endPoint: .bottom))
+            return AnyShapeStyle(LinearGradient(colors: [Color(hex: 0x1E2547), b.auroraColors[1]], startPoint: .top, endPoint: .bottom))
         default:
             if let look = b.glow {
                 return AnyShapeStyle(RadialGradient(colors: look.chip, center: UnitPoint(x: 0.35, y: 0.3), startRadius: 0, endRadius: 14))
@@ -408,6 +426,9 @@ struct ContentView: View {
         showOdds = false
         introSeries = nil
         guard !opening else { return }
+        #if DEBUG
+        if url.host?.lowercased() == "looks" { looksQuery = url; showLooksPreview = true; return }
+        #endif
         store.refreshFreeBoxes()
         if url.host?.lowercased() == "glow-intro" {   // pocketpurr://glow-intro: the "New: Glow Fluff" pop-up, any time
             showPopup = false
@@ -435,6 +456,25 @@ struct ContentView: View {
 
     // MARK: - Logic
 
+    /// a pop-up, panel or screen is over the cat
+    private var covered: Bool {
+        showPopup || opening || showCollection || showShop || showOdds || themeOpen || introSeries != nil
+    }
+
+    /// Stops every sound at once (purr, bells, meows) and lets the cat settle, e.g. when another cat
+    /// is picked or a screen or pop-up opens. The jingle used to ring on into the next cat.
+    private func hush() {
+        purr.stopAll()
+        releaseFinger()
+        intensity = 0
+        irritation = 0
+        words = []
+        wordTimer = 0
+        chimeTimer = 0
+        voiceTimer = 0
+        meowTimer = 0
+    }
+
     private func releaseFinger() {
         touching = false
         zone = nil
@@ -451,7 +491,13 @@ struct ContentView: View {
             let p = z.profile
             intensity = intensity > p.cap ? max(p.cap, intensity - 0.01)
                                           : min(p.cap, intensity + 0.004 * p.gain)
-            irritation = p.irr > 0 ? min(1, irritation + p.irr) : max(0, irritation - 0.012)
+            if z.disliked {
+                // tail or paws: no purring at all, he's cross straight away
+                intensity = max(0, intensity - 0.04)
+                irritation = min(1, max(irritation, 0.55) + p.irr)
+            } else {
+                irritation = max(0, irritation - 0.012)
+            }
             pitch += (p.pitch - pitch) * 0.04
             rate += (p.rate - rate) * 0.04
             rough += (p.rough - rough) * 0.04
@@ -465,7 +511,7 @@ struct ContentView: View {
         squish += (target - squish) * 0.10
         lean.x += (leanTarget.x - lean.x) * 0.12
         lean.y += (leanTarget.y - lean.y) * 0.12
-        let level = intensity * max(0, 1 - irritation * 1.3)
+        let level = touching && zone?.disliked == true ? 0 : intensity * max(0, 1 - irritation * 1.3)
         purr.update(level: Float(level), pitch: pitch, rate: rate, rough: rough)
 
         // Midnight Star: a soft bell chime layered on the purr
@@ -487,13 +533,16 @@ struct ContentView: View {
 
         wordTimer -= dt
         voiceTimer -= dt
-        guard wordTimer <= 0, words.count < 14 else { return }
+        meowTimer -= dt
+        // one word per spot around the cat: wait until a spot's last word has faded out
+        guard wordTimer <= 0, freeLane() != nil else { return }
         let annoyed = (touching && zone?.disliked == true) || irritation > 0.4
         if touching && annoyed {
             // a meow or hiss at most about every 1.5 s, angry faces in between
             if voiceTimer <= 0 {
                 let sound = complaint()
                 purr.say(sound, cat: breed.id)
+                meowTimer = 0.55
                 addWord(sound.word, angry: true)
                 voiceTimer = 1.0
             } else {
@@ -502,7 +551,10 @@ struct ContentView: View {
             wordTimer = 0.75
         } else if intensity > 0.2 && (touching || intensity > 0.5) {
             let special = Catalog.specialWords(breed.id)
-            let text = !special.isEmpty && Double.random(in: 0...1) < 0.3
+            let r = Double.random(in: 0...1)
+            let text = touching && zone == .belly && r < 0.45
+                ? ["Belly rubs!", "Mrrrr~", "♥", "😻", "Prrrrr", "More!", "♥ ♥"].randomElement()!   // he loves it
+                : !special.isEmpty && r > 0.7
                 ? special.randomElement()!
                 : ["Purr", "Purrr", "Prrr", "Purr~", "Mrrr", "Purr", "♥", "😻", "😽", "😺"].randomElement()!
             addWord(text, angry: false)
@@ -527,17 +579,24 @@ struct ContentView: View {
         }
     }
 
+    /// a spot around the cat with no word showing, or nil
+    private func freeLane() -> Int? { ComicLane.pick(busy: Set(words.map(\.lane))) }
+
+    /// Adds a comic word at a free spot (mostly above the head). Skipped while every spot is taken,
+    /// so words never pile up on top of each other.
     private func addWord(_ text: String, angry: Bool) {
-        let side: CGFloat = Bool.random() ? 1 : -1
+        guard let lane = freeLane() else { return }
+        let l = ComicLane.all[lane]
         let w = ComicWord(text: text,
-                          x: side * CGFloat.random(in: 0.22...0.50),
-                          y: CGFloat.random(in: -0.08...0.12),
-                          vx: side * CGFloat.random(in: 0.02...0.06),
-                          vy: -CGFloat.random(in: 0.10...0.16),
-                          life: angry ? 1.3 : 1.7,
-                          angle: Double(side) * Double.random(in: 4...14),
+                          x: l.x + CGFloat.random(in: -0.03...0.03),
+                          y: l.y + CGFloat.random(in: -0.02...0.02),
+                          vx: l.vx,
+                          vy: l.vy * CGFloat.random(in: 0.9...1.1),
+                          life: angry ? 1.3 : 1.6,
+                          angle: l.angle + Double.random(in: -3...3),
                           size: angry ? 0.085 : CGFloat.random(in: 0.060...0.078),
-                          angry: angry)
+                          angry: angry,
+                          lane: lane)
         words.append(w)
     }
 }
@@ -606,3 +665,80 @@ struct ThemePanel: View {
         .shadow(color: .black.opacity(0.18), radius: 14, y: 6)
     }
 }
+
+#if DEBUG
+/// Debug only (pocketpurr://looks): every boxed cat's copy looks side by side, without touching the collection.
+/// Optional: ?ids=cocoa,elf&copies=11,16,21
+struct LooksPreview: View {
+    var url: URL?
+    private var query: [String: [String]] {
+        var q: [String: [String]] = [:]
+        for item in URLComponents(url: url ?? URL(string: "x:")!, resolvingAgainstBaseURL: false)?.queryItems ?? [] {
+            q[item.name] = item.value?.split(separator: ",").map(String.init)
+        }
+        return q
+    }
+    private var copies: [Int] { query["copies"]?.compactMap { Int($0) } ?? [1, 2, 6, 11, 16, 21] }
+    private var ids: [String] { query["ids"] ?? Catalog.christmas.designs + Catalog.cubs.designs }
+    /// faces=1: each cat's four faces side by side (normal, purring, meowing, annoyed)
+    private var faces: Bool { query["faces"] != nil || query["tail"] != nil }
+    private static let faceStates: [(String, CGFloat, CGFloat, Bool)] =
+        [("Normal", 0, 0, false), ("Purr", 0.8, 0, false), ("Meow", 0, 0, true), ("Shush", 0, 0.8, false)]
+    /// tail=1: the tail at full swing both ways (annoyed), to check the joint
+    private var tailMode: Bool { query["tail"] != nil }
+    private var facesBody: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            ForEach(ids, id: \.self) { id in
+                if let b = Catalog.breed(id) {
+                    Text(b.name).font(.system(size: 12, weight: .heavy))
+                    HStack(spacing: 2) {
+                        ForEach(Self.faceStates, id: \.0) { st in
+                            Canvas { ctx, size in
+                                if tailMode {
+                                    let tp = [Double.pi / 4, -Double.pi / 4, Double.pi / 2, -Double.pi / 2][Self.faceStates.firstIndex { $0.0 == st.0 } ?? 0]
+                                    CatArt(breed: b, placement: .thumb, intensity: 1, irritation: 1,
+                                           tailPhase: tp, clock: 1.0).drawCat(ctx, size)
+                                } else {
+                                    CatArt(breed: b, placement: .thumb, intensity: st.1, irritation: st.2,
+                                           tailPhase: 0.9, clock: 1.0, meow: st.3).drawCat(ctx, size)
+                                }
+                            }
+                            .frame(width: 92, height: 104)
+                        }
+                    }
+                }
+            }
+        }
+        .padding(.horizontal, 6)
+    }
+    var body: some View {
+        if faces { facesBody.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top).background(Palette.cream.ignoresSafeArea()).foregroundColor(Palette.ink) } else { looksBody }
+    }
+    private var looksBody: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 14) {
+                ForEach(ids, id: \.self) { id in
+                    if let b = Catalog.breed(id) {
+                        Text(b.name).font(.system(size: 17, weight: .heavy))
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            HStack(spacing: 6) {
+                                ForEach(copies, id: \.self) { n in
+                                    VStack(spacing: 0) {
+                                        CatThumb(breed: b.copy(n), side: 120)
+                                        Text(n == 1 ? "Original" : "\(CopyRarity(copy: n).title) · #\(n)")
+                                            .font(.system(size: 11, weight: .bold))
+                                            .foregroundColor(n == 1 ? Palette.muted : Color(hex: CopyRarity(copy: n).color))
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            .padding(16)
+        }
+        .background(Palette.cream.ignoresSafeArea())
+        .foregroundColor(Palette.ink)
+    }
+}
+#endif

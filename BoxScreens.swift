@@ -381,6 +381,7 @@ struct BoxOpeningView: View {
         .animation(.easeInOut(duration: reduceMotion ? 0.4 : 0.25), value: result == nil)
         .animation(.easeInOut(duration: 0.25), value: showBonus)
         .sheet(isPresented: $showOdds) { OddsSheet(store: store, series: series) }
+        .onDisappear { purr.stopAll() }   // no chime ringing on over the next screen
     }
 
     // MARK: Tap 3×
@@ -529,7 +530,7 @@ struct BoxOpeningView: View {
                     .background(Capsule().fill(secret ? Palette.gold : Palette.red))
                     .foregroundColor(secret ? Palette.night : .white)
                     .padding(.top, 44)
-                if let b = Catalog.breed(r.id) {
+                if let b = Catalog.breed(r.id)?.copy(r.count) {   // a 2nd, 3rd … copy shows its own colour
                     CatThumb(breed: b, side: UIScreen.main.bounds.height < 700 ? 260 : 350)   // smaller on iPhone SE
                         .scaleEffect(pop)
                         .opacity(Double(min(1, pop * 1.6)))
@@ -545,6 +546,8 @@ struct BoxOpeningView: View {
                     .foregroundColor(muted)
                     .padding(.top, 6)
                 Text(r.bonusEarned ? "Your \(ordinal(r.count)) \(name) — bonus box earned! 🎁"
+                     : r.isDuplicate && CopyVariants.hasVariants(r.id) && r.count > 5
+                        ? "\(CopyRarity(copy: r.count).title) look! · You have ×\(r.count)"
                      : r.isDuplicate ? "You have ×\(r.count) · get \(3 - r.duplicateProgress) more for a bonus box"
                      : "Added to My cats")
                     .font(.system(size: 17))

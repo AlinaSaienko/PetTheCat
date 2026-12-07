@@ -33,6 +33,9 @@ struct ArtPart {
     var opacity: Double = 1
     var clip: ArtClip? = nil
     var butt = false
+    /// rare copies: the fill or stroke as a gradient across the part (see CopyRarity)
+    var fillGradient: [UInt32]? = nil
+    var strokeGradient: [UInt32]? = nil
 
     init(_ layer: ArtLayer, _ anchor: ArtAnchor, _ shape: ArtShape, fill: UInt32? = nil, stroke: UInt32? = nil,
          width: CGFloat = 0, dash: [CGFloat]? = nil, opacity: Double = 1, clip: ArtClip? = nil, butt: Bool = false) {
@@ -42,6 +45,43 @@ struct ArtPart {
 }
 
 enum OutfitArt {
+    /// The outfit with a later copy's accent colour swapped in (see CopyVariants); from Uncommon
+    /// the accent is a gradient.
+    static func parts(_ outfit: String?, tint: CopyTint?) -> [ArtPart] {
+        let list = parts(outfit)
+        guard let tint, let outfit else { return list }
+        if outfit == "midnight" {   // the star on the head
+            guard let star = tint.star else { return list }
+            return list.map { p in
+                var p = p
+                guard p.layer == .top else { return p }
+                if p.fill == 0xFFD166 { p.fill = star }
+                if p.stroke == 0xE0A82E { p.stroke = CopyVariants.mix(star, 0x000000, 0.25) }
+                return p
+            }
+        }
+        let swaps = CopyVariants.swaps(outfit, tint)
+        guard !swaps.isEmpty else { return list }
+        let g = tint.gradient
+        func role(_ c: UInt32?, _ layer: ArtLayer) -> CopyVariants.Role? {
+            guard let c else { return nil }
+            return swaps.first { $0.from == c && ($0.layer == nil || $0.layer == layer) }?.role
+        }
+        func solid(_ r: CopyVariants.Role) -> UInt32 {
+            r == .main ? g[0] : r == .dark ? CopyVariants.dark(g[0]) : CopyVariants.light(g[0])
+        }
+        func shades(_ r: CopyVariants.Role) -> [UInt32]? {
+            guard g.count > 1, r != .light else { return nil }
+            return r == .main ? g : g.map(CopyVariants.dark)
+        }
+        return list.map { p in
+            var p = p
+            if let r = role(p.fill, p.layer) { p.fill = solid(r); p.fillGradient = shades(r) }
+            if let r = role(p.stroke, p.layer) { p.stroke = solid(r); p.strokeGradient = shades(r) }
+            return p
+        }
+    }
+
     static func parts(_ outfit: String?) -> [ArtPart] {
         switch outfit {
         case "gingerbread": return [
@@ -58,9 +98,10 @@ enum OutfitArt {
             ArtPart(.neck, .neck, .ellipse(100, 121, 4, 4), fill: 0xFFFFFF, stroke: 0xD9C9B5, width: 2),
         ]
         case "reindeer": return [
-            ArtPart(.neck, .neck, .path([.m(72, 116), .q(100, 132, 128, 116)]), stroke: 0xC8323C, width: 6),
-            ArtPart(.neck, .neck, .ellipse(100, 128, 6, 6), fill: 0xE9B949, stroke: 0xB8902A, width: 2),
-            ArtPart(.neck, .neck, .path([.m(97.5, 130), .l(102.5, 130)]), stroke: 0x8A6A1E, width: 1.5),
+            // a wide collar that sits low enough to show under the chin (its colour changes on later copies)
+            ArtPart(.neck, .neck, .path([.m(66, 118), .q(100, 146, 134, 118)]), stroke: 0xC8323C, width: 11),
+            ArtPart(.neck, .neck, .ellipse(100, 140, 7, 7), fill: 0xE9B949, stroke: 0xB8902A, width: 2),
+            ArtPart(.neck, .neck, .path([.m(97, 142.5), .l(103, 142.5)]), stroke: 0x8A6A1E, width: 1.5),
             ArtPart(.top, .head, .path([.m(80, 42), .q(100, 30, 120, 42)]), stroke: 0x8A5A3B, width: 4),
             ArtPart(.top, .head, .path([.m(88, 37), .l(84, 14), .m(85, 23), .l(76, 17), .m(86, 30), .l(94, 22)]), stroke: 0xB9875A, width: 6),
             ArtPart(.top, .head, .path([.m(112, 37), .l(116, 14), .m(115, 23), .l(124, 17), .m(114, 30), .l(106, 22)]), stroke: 0xB9875A, width: 6),
@@ -131,4 +172,168 @@ enum OutfitArt {
         ArtPart(.top, .box, .rect(140, 112, 54, 32, radius: 6), fill: 0xFFF8EC, stroke: 0xE9B949, width: 2),
         ArtPart(.top, .box, .ellipse(166, 117, 2, 2), fill: 0xE9B949),
     ]
+}
+
+
+// MARK: - Later copies of the same cat
+
+/// A 2nd, 3rd … copy of a boxed cat: the same cat with one small accent in another colour
+/// (Cocoa's sweater, Elf's hat, a cub's eyes …). Copy 1 is always the original look.
+struct CopyTint: Equatable {
+    /// the new accent colour
+    var accent: UInt32
+    /// Midnight Star: the second colour of the ear and tail gradient
+    var accent2: UInt32? = nil
+    /// Midnight Star: the star on the head
+    var star: UInt32? = nil
+    /// Wild Cubs: the eye colour, as a hue turn in degrees (no accent colour then)
+    var hue: Double? = nil
+    /// how rare this look is (see CopyRarity); higher tiers get gradients, sparkles and a halo
+    var rarity: CopyRarity = .common
+    /// the accent as a gradient, accent first: 1 colour (Common), 2 (Uncommon), 3 (Rare and up)
+    var colors: [UInt32] = []
+    /// Wild Cubs, Uncommon and up: the second eye gets its own colour
+    var hue2: Double? = nil
+
+    var gradient: [UInt32] { colors.isEmpty ? [accent] : colors }
+}
+
+/// Like loot in a game: the more copies of one cat, the fancier the newest one looks.
+enum CopyRarity: Int, Comparable {
+    /// copies 2–5: one new accent colour
+    case common
+    /// copies 6–10: the accent becomes a 2-colour gradient, inner ears and cheeks take a hint of it
+    case uncommon
+    /// copies 11–15: a 3-colour gradient
+    case rare
+    /// copies 16–20: plus sparkles twinkling around the cat
+    case epic
+    /// copy 21 and up: plus a glowing halo with stars behind the cat
+    case legendary
+
+    init(copy: Int) { self = CopyRarity(rawValue: min(4, max(0, (copy - 1) / 5))) ?? .common }
+
+    static func < (a: CopyRarity, b: CopyRarity) -> Bool { a.rawValue < b.rawValue }
+
+    var title: String { ["Common", "Uncommon", "Rare", "Epic", "Legendary"][rawValue] }
+    /// white, green, blue, purple, orange
+    var color: UInt32 { [0xB9B2AA, 0x3FB950, 0x3B8BEB, 0xA35BE8, 0xF08A24][rawValue] }
+}
+
+enum CopyVariants {
+    /// Accent colours a cat's later copies can get. None of them is the cat's own colour.
+    /// The order is shuffled per cat (the same on every device), then copy 2 takes the first, copy 3 the next …
+    static func palette(_ id: String) -> [CopyTint] {
+        func list(_ c: [UInt32]) -> [CopyTint] { c.map { CopyTint(accent: $0) } }
+        switch id {
+        case "cocoa":        // sweater (own: red)
+            return list([0x2E8B57, 0x2B5DAB, 0x7B3FA0, 0xD9A21B, 0x1F8A8A, 0xE05A9B, 0xE87830, 0x4FA3E0, 0x3F6B2E, 0xA98BD9, 0x5A6B8C, 0x8A5A3B])
+        case "gingerbread":  // belly buttons (own: red)
+            return list([0x3E9E4F, 0x3A7BD5, 0xE9B949, 0x8E5BD0, 0xF06BA8, 0x2BA3A3, 0xF7F2EA, 0xF28C28, 0x7FD9B5, 0x2B4C9B, 0x9ED0F5, 0xB98AF2])
+        case "reindeer":     // collar (own: red)
+            return list([0x2E8B57, 0x2B6CB0, 0xD9A21B, 0x7B3FA0, 0x1F9A9A, 0xE05A9B, 0xE87830, 0xAEB6C2, 0x22356B, 0x9ED36A, 0x5FC8F0, 0xF2E3C6])
+        case "elf":          // hat cone (own: green)
+            return list([0xD9433F, 0x2B6CB0, 0x7B3FA0, 0xD9A21B, 0xE05A9B, 0x1F9A9A, 0xE87830, 0x2B3F7A, 0x8E3B6E, 0x4FA3E0, 0x6B4A2E, 0xA0A8B8])
+        case "frost":        // scarf and shoe trim (own: mint)
+            return list([0xF2A7C8, 0xB9A6F0, 0x8EC8F2, 0xF7BC94, 0xF2E08A, 0xF28B82, 0x8E9BF0, 0xD98EE0, 0xC6E88A, 0xF5C6E8, 0x7FB8E8, 0xE8A0A0])
+        case "midnight":     // ear and tail gradient + star on the head (own: teal→violet, gold star). Shiny colours only.
+            return [
+                CopyTint(accent: 0xFF9A5C, accent2: 0xFF4FA3, star: 0xF2F6FF),
+                CopyTint(accent: 0x7CF0FF, accent2: 0x3D7BFF, star: 0xFF9EC7),
+                CopyTint(accent: 0xFFE066, accent2: 0xFF7A45, star: 0xA8E6FF),
+                CopyTint(accent: 0xFF7EB3, accent2: 0xA36BFF, star: 0xFFF1A8),
+                CopyTint(accent: 0xC6FF6B, accent2: 0x2FD5A0, star: 0xFFC2E8),
+                CopyTint(accent: 0x9EF7FF, accent2: 0xFF8AF0, star: 0xFFE7A0),
+                CopyTint(accent: 0xFFC2E0, accent2: 0x8FB8FF, star: 0xD8C2FF),
+                CopyTint(accent: 0xFF6B6B, accent2: 0xFFC94D, star: 0xC9FFF0),
+                CopyTint(accent: 0xB8A2FF, accent2: 0x5BE7FF, star: 0xFFB8A0),
+                CopyTint(accent: 0x7DFFB2, accent2: 0x4D8BFF, star: 0xFFD6F0),
+            ]
+        // Glow Fluff and Wild Cubs: the eyes turn another colour (hue turned by this many degrees; 0 would be the original)
+        case "tiger", "lion", "leopard", "puma", "panther", "rose",
+             "peach", "coral", "bubblegum", "mint", "vanilla", "stardust":
+            return stride(from: 30.0, through: 330.0, by: 30.0).map { CopyTint(accent: 0, hue: $0) }
+        default: return []
+        }
+    }
+
+    /// Does this cat get a new look on later copies? (If not, all its copies stay one cat in the picker.)
+    static func hasVariants(_ id: String) -> Bool { !palette(id).isEmpty }
+
+    /// The tint of copy `copy` (1 = the original, so nil). Every copy of a cat gets its own colour:
+    /// once the palette runs out, the next round uses lighter, then deeper shades of it.
+    static func tint(_ id: String, copy: Int) -> CopyTint? {
+        guard var t = baseTint(id, copy: copy) else { return nil }
+        let all = shuffled(palette(id), seed: id)
+        let rarity = CopyRarity(copy: copy)
+        t.rarity = rarity
+        // later colours of the gradient come from other spots in this cat's palette (never the accent itself)
+        let i = copy - 2
+        func other(_ k: Int) -> CopyTint { all[(i + k) % all.count] }
+        if t.hue != nil {
+            if rarity >= .uncommon { t.hue2 = (t.hue ?? 0) + (other(5).hue ?? 180) * 0.5 + 15 }
+        } else {
+            t.colors = [t.accent]
+            if rarity >= .uncommon { t.colors.append(other(3).accent) }
+            if rarity >= .rare { t.colors.append(other(7).accent) }
+        }
+        return t
+    }
+
+    private static func baseTint(_ id: String, copy: Int) -> CopyTint? {
+        let all = shuffled(palette(id), seed: id)
+        guard copy > 1, !all.isEmpty else { return nil }
+        let i = copy - 2
+        let base = all[i % all.count]
+        let round = i / all.count
+        guard round > 0 else { return base }
+        if let h = base.hue {
+            // eye colours: the next rounds sit between the ones already used (15°, then 7.5°, 22.5° …)
+            var f = 0.0, d = 0.5, r = round
+            while r > 0 { if r & 1 == 1 { f += d }; d /= 2; r >>= 1 }
+            return CopyTint(accent: 0, hue: h + 30 * f)
+        }
+        // round 1: lighter, round 2: deeper, round 3: lighter still …
+        let toward: UInt32 = round % 2 == 1 ? 0xFFFFFF : 0x000000
+        let t = min(0.6, 0.18 * Double((round + 1) / 2) + (round % 2 == 1 ? 0.1 : 0))
+        func shade(_ c: UInt32?) -> UInt32? { c.map { mix($0, toward, t) } }
+        return CopyTint(accent: mix(base.accent, toward, t), accent2: shade(base.accent2), star: shade(base.star))
+    }
+
+    enum Role { case main, dark, light }
+
+    /// Which colours of an outfit a tint replaces (layer nil = any layer), and as what.
+    static func swaps(_ outfit: String, _ t: CopyTint) -> [(layer: ArtLayer?, from: UInt32, role: Role)] {
+        switch outfit {
+        case "cocoa": return [(nil, 0xC8323C, .main), (nil, 0x8E1F29, .dark)]
+        case "gingerbread": return [(nil, 0xE0413A, .main), (nil, 0xFFB3AE, .light)]
+        case "reindeer": return [(.neck, 0xC8323C, .main)]
+        case "elf": return [(.top, 0x3E8E4F, .main), (.top, 0x2A5E37, .dark)]
+        case "frost": return [(nil, 0x8FD9C0, .main), (nil, 0x5FAE95, .dark)]
+        default: return []
+        }
+    }
+
+    static func dark(_ c: UInt32) -> UInt32 { mix(c, 0x000000, 0.3) }
+    static func light(_ c: UInt32) -> UInt32 { mix(c, 0xFFFFFF, 0.6) }
+
+    static func mix(_ a: UInt32, _ b: UInt32, _ t: Double) -> UInt32 {
+        func ch(_ c: UInt32, _ s: UInt32) -> Double { Double((c >> s) & 0xFF) }
+        func m(_ s: UInt32) -> UInt32 { UInt32((ch(a, s) * (1 - t) + ch(b, s) * t).rounded()) << s }
+        return m(16) | m(8) | m(0)
+    }
+
+    /// The same "random" order on every device and every launch: seeded by the cat's id.
+    private static func shuffled<T>(_ list: [T], seed: String) -> [T] {
+        var h: UInt64 = 0xCBF2_9CE4_8422_2325   // FNV-1a
+        for b in seed.utf8 { h = (h ^ UInt64(b)) &* 0x0000_0100_0000_01B3 }
+        var out = list
+        guard out.count > 1 else { return out }
+        for i in stride(from: out.count - 1, to: 0, by: -1) {
+            h = h &* 6364136223846793005 &+ 1442695040888963407
+            let j = Int((h >> 33) % UInt64(i + 1))
+            out.swapAt(i, j)
+        }
+        return out
+    }
 }

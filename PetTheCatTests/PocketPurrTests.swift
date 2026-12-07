@@ -42,6 +42,18 @@ final class BoxRollerTests: XCTestCase {
         XCTAssertEqual(Set(Breed.all.map(\.id)).count, 24, "ids must be unique")
     }
 
+    /// Glow Fluff and Wild Cubs are drawn from layers: every one must be in the app.
+    func testEveryPaintedLayerIsInTheApp() {
+        let face = ["body", "tail", "eyes", "mouth", "purr", "meow", "shush_eyes", "shush_mouth"]
+        for id in Catalog.glow.designs + Catalog.cubs.designs {
+            let look = Catalog.breed(id)!.glow!
+            for part in face + (look.halo ? ["glow"] : []) {
+                let name = "\(look.prefix)_\(look.asset)_\(part)"
+                XCTAssertNotNil(UIImage(named: name, in: Bundle(for: CollectionStore.self), with: nil), name)
+            }
+        }
+    }
+
     /// 1 million seeded rolls land within 0.1 percentage points of the published odds.
     func testMillionRollsMatchOdds() {
         var rng = SeededGenerator(seed: 2026)
@@ -369,5 +381,65 @@ final class CollectionRulesTests: XCTestCase {
         XCTAssertNotNil(rows?[0].startsAt)
         XCTAssertNotNil(rows?[1].startsAt)
         XCTAssertNil(rows?[2].startsAt)
+    }
+}
+
+// MARK: - Later copies of the same cat
+
+final class CopyVariantTests: XCTestCase {
+    func testCopiesNeverRepeatTheOriginalOrEachOther() {
+        for id in Catalog.christmas.designs + Catalog.cubs.designs + Catalog.glow.designs {
+            XCTAssertTrue(CopyVariants.hasVariants(id), id)
+            XCTAssertNil(CopyVariants.tint(id, copy: 1), id)
+            var seen: Set<String> = []
+            for n in 2...40 {
+                let t = CopyVariants.tint(id, copy: n)!
+                XCTAssertTrue(seen.insert("\(t.accent)-\(t.accent2 ?? 0)-\(t.star ?? 0)-\(t.hue ?? 0)").inserted, "\(id) copy \(n)")
+                if let h = t.hue { XCTAssertNotEqual(h.truncatingRemainder(dividingBy: 360), 0, id) }
+            }
+        }
+        // never the cat's own colour
+        XCTAssertFalse((2...20).contains { CopyVariants.tint("cocoa", copy: $0)?.accent == 0xC8323C })
+        XCTAssertFalse((2...20).contains { CopyVariants.tint("elf", copy: $0)?.accent == 0x3E8E4F })
+        XCTAssertFalse((2...20).contains { CopyVariants.tint("frost", copy: $0)?.accent == 0x8FD9C0 })
+    }
+
+    func testTintIsTheSameEveryTime() {
+        XCTAssertEqual(CopyVariants.tint("cocoa", copy: 2), CopyVariants.tint("cocoa", copy: 2))
+        XCTAssertEqual(Catalog.breed("cocoa")?.copy(3).tint, CopyVariants.tint("cocoa", copy: 3))
+    }
+
+    func testNewestCopyShowsUntilThePlayerPicksAnother() {
+        var d = CollectionData()
+        d.owned["cocoa"] = 3
+        XCTAssertEqual(d.currentCopy("cocoa"), 3)        // the newest look by default
+        d.copyPick = ["cocoa": [1, 3]]
+        XCTAssertEqual(d.currentCopy("cocoa"), 1)        // picked on the looks screen
+        d.owned["cocoa"] = 4
+        XCTAssertEqual(d.currentCopy("cocoa"), 4)        // a new copy came: its look shows
+        d.owned["blue"] = 3
+        XCTAssertEqual(d.currentCopy("blue"), 1)         // classic cats have one look
+    }
+
+    func testRarityGrowsWithCopies() {
+        XCTAssertEqual(CopyRarity(copy: 2), .common)
+        XCTAssertEqual(CopyRarity(copy: 5), .common)
+        XCTAssertEqual(CopyRarity(copy: 6), .uncommon)
+        XCTAssertEqual(CopyRarity(copy: 11), .rare)
+        XCTAssertEqual(CopyRarity(copy: 16), .epic)
+        XCTAssertEqual(CopyRarity(copy: 21), .legendary)
+        XCTAssertEqual(CopyVariants.tint("cocoa", copy: 3)?.gradient.count, 1)
+        XCTAssertEqual(CopyVariants.tint("cocoa", copy: 7)?.gradient.count, 2)
+        XCTAssertEqual(CopyVariants.tint("cocoa", copy: 12)?.gradient.count, 3)
+        XCTAssertNotNil(CopyVariants.tint("tiger", copy: 6)?.hue2)
+        for n in 6...30 {
+            let g = CopyVariants.tint("cocoa", copy: n)!.gradient
+            XCTAssertEqual(Set(g).count, g.count, "copy \(n) repeats a colour in its gradient")
+        }
+    }
+
+    func testBellyIsAFavouriteSpotNow() {
+        XCTAssertFalse(Zone.belly.disliked)
+        XCTAssertEqual(Zone.belly.profile.irr, 0)
     }
 }
