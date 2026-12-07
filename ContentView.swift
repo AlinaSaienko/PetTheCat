@@ -741,4 +741,10 @@ struct LooksPreview: View {
         .foregroundColor(Palette.ink)
     }
 }
+#else
+/// Release builds: never shown (only the Debug pocketpurr://looks link opens it).
+struct LooksPreview: View {
+    var url: URL?
+    var body: some View { EmptyView() }
+}
 #endif
