@@ -367,7 +367,7 @@ final class CollectionRulesTests: XCTestCase {
         XCTAssertFalse(ended.isOpen(at: now))
         XCTAssertFalse(unset.isOpen(at: now))
         // never reached the backend: Glow is on sale, Cubs isn't
-        XCTAssertTrue(SaleSchedule.isOnSale(Catalog.glow, windows: nil, now: now))
+        XCTAssertFalse(SaleSchedule.isOnSale(Catalog.glow, windows: nil, now: now))
         XCTAssertFalse(SaleSchedule.isOnSale(Catalog.cubs, windows: nil, now: now))
         // the backend answered: only rows with an open window are on sale
         XCTAssertFalse(SaleSchedule.isOnSale(Catalog.glow, windows: ["cubs": open], now: now))

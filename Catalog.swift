@@ -78,7 +78,7 @@ struct PaidInfo {
     let scene: [UInt32]
     /// links and checkmarks: light mode, dark mode
     let accent: (light: UInt32, dark: UInt32)
-    /// on sale when the backend has never been reached (Glow Fluff: yes; later series: no)
+    /// on sale when the backend has never been reached (no series is: a sale needs a start date in series_sales)
     let onSaleByDefault: Bool
 
     var boxName: String { "\(short) box" }
@@ -103,7 +103,7 @@ enum Catalog {
                                             short: "Glow", boxArt: "glow_box", stackArt: "glow_box_stack",
                                             tagline: "6 glowing cats · 1 secret", mark: "sparkle",
                                             colors: [0xFF8A5C, 0xF06BA8, 0xA36BFF], scene: [0xF7C3AE, 0xF29A80],
-                                            accent: (0x7B3FE4, 0xC3A2FF), onSaleByDefault: true))
+                                            accent: (0x7B3FE4, 0xC3A2FF), onSaleByDefault: false))
 
     /// Wild Cubs: anime big-cat babies, paid like Glow Fluff with its own box and Cubs Pass.
     static let cubs = Series(id: "cubs", name: "Wild Cubs", designs: Breed.wildCubs.map(\.id),
