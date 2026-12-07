@@ -201,23 +201,26 @@ struct ShopView: View {
 
     private func boxCard(_ series: Series, subtitle: String) -> some View {
         let name = series.paid?.boxName ?? "box"
-        return HStack(spacing: 12) {
-            Image(series.paid?.boxArt ?? "glow_box").resizable().scaledToFit().frame(width: 56, height: 56).accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 2) {
-                Text("1 \(name)").font(.system(size: 17, weight: .heavy))
-                Text(subtitle).font(.system(size: 13)).foregroundColor(Palette.muted)
-            }
-            Spacer(minLength: 8)
-            Button {
-                Task { if await shop.buyBox(series) { onOpenBox(series) } }
-            } label: {
+        // the whole card buys the box, not just the price
+        return Button {
+            Task { if await shop.buyBox(series) { onOpenBox(series) } }
+        } label: {
+            HStack(spacing: 12) {
+                Image(series.paid?.boxArt ?? "glow_box").resizable().scaledToFit().frame(width: 56, height: 56).accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("1 \(name)").font(.system(size: 17, weight: .heavy)).foregroundColor(Palette.ink)
+                    Text(subtitle).font(.system(size: 13)).foregroundColor(Palette.muted)
+                }
+                Spacer(minLength: 8)
                 priceLabel(shop.boxPrice(series), series, fill: AnyShapeStyle(Palette.red))
             }
-            .disabled(shop.availability(series) == .loading)
-            .accessibilityLabel(shop.availability(series) == .ready ? "Buy 1 \(name) for \(shop.boxPrice(series))" : "\(name) not available yet")
+            .padding(14)
+            .background(RoundedRectangle(cornerRadius: 20).fill(Palette.card))
+            .contentShape(RoundedRectangle(cornerRadius: 20))
         }
-        .padding(14)
-        .background(RoundedRectangle(cornerRadius: 20).fill(Palette.card))
+        .buttonStyle(.plain)
+        .disabled(shop.availability(series) == .loading)
+        .accessibilityLabel(shop.availability(series) == .ready ? "Buy 1 \(name) for \(shop.boxPrice(series))" : "\(name) not available yet")
     }
 
     private func passCard(_ series: Series) -> some View {
@@ -493,23 +496,25 @@ struct SeriesIntroView: View {
 
     private var boxRow: some View {
         let name = series.paid?.boxName ?? "box"
-        return HStack(spacing: 10) {
-            Image(series.paid?.boxArt ?? "glow_box").resizable().scaledToFit().frame(width: 44, height: 44).accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 1) {
-                Text("1 \(name)").font(.system(size: 16, weight: .heavy)).foregroundColor(Palette.ink)
-                Text("1 random cat").font(.system(size: 12)).foregroundColor(Palette.muted)
-            }
-            Spacer(minLength: 8)
-            Button {
-                Task { if await shop.buyBox(series) { onBought() } }
-            } label: {
+        return Button {
+            Task { if await shop.buyBox(series) { onBought() } }
+        } label: {
+            HStack(spacing: 10) {
+                Image(series.paid?.boxArt ?? "glow_box").resizable().scaledToFit().frame(width: 44, height: 44).accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text("1 \(name)").font(.system(size: 16, weight: .heavy)).foregroundColor(Palette.ink)
+                    Text("1 random cat").font(.system(size: 12)).foregroundColor(Palette.muted)
+                }
+                Spacer(minLength: 8)
                 price(shop.boxPrice(series), fill: AnyShapeStyle(Palette.red))
             }
-            .disabled(shop.availability(series) == .loading)
-            .accessibilityLabel(shop.availability(series) == .ready ? "Buy 1 \(name) for \(shop.boxPrice(series))" : "\(name) not available yet")
+            .padding(10)
+            .background(RoundedRectangle(cornerRadius: 16).fill(Palette.chip))
+            .contentShape(RoundedRectangle(cornerRadius: 16))
         }
-        .padding(10)
-        .background(RoundedRectangle(cornerRadius: 16).fill(Palette.chip))
+        .buttonStyle(.plain)
+        .disabled(shop.availability(series) == .loading)
+        .accessibilityLabel(shop.availability(series) == .ready ? "Buy 1 \(name) for \(shop.boxPrice(series))" : "\(name) not available yet")
     }
 
     private var passRow: some View {
