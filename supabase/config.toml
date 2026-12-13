@@ -7,3 +7,6 @@ verify_jwt = false
 
 [functions.appstore-notifications]
 verify_jwt = false
+
+[functions.play-purchase]
+verify_jwt = false
