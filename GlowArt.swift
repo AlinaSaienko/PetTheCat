@@ -445,8 +445,8 @@ struct PetSparkle {
             let c = Color(hex: s.color)
             // a soft coloured glow behind it: a radial gradient, not a blur (a full-screen blur every frame lagged)
             let glow = r * 1.5
-            g.fill(Path(ellipseIn: CGRect(x: -glow, y: -glow, width: glow * 2, height: glow * 2)),
-                   with: .radialGradient(Gradient(colors: [c.opacity(0.45), c.opacity(0)]), center: .zero, startRadius: 0, endRadius: glow))
+            if s.shape != .aurora { g.fill(Path(ellipseIn: CGRect(x: -glow, y: -glow, width: glow * 2, height: glow * 2)),
+                   with: .radialGradient(Gradient(colors: [c.opacity(0.45), c.opacity(0)]), center: .zero, startRadius: 0, endRadius: glow)) }
             if s.shape == .comet {
                 // a shooting star points the way it flies, its tail trailing behind
                 g.rotate(by: .radians(atan2(Double(s.vy), Double(s.vx))))
@@ -536,6 +536,96 @@ struct PetSparkle {
             star.closeSubpath()
             g.fill(star, with: .color(c))
             g.fill(circle(0, 0, r * 0.2), with: .color(.white))
+        case .bauble:
+            // a Christmas tree ball: gold cap and loop, a shine and a band
+            g.fill(circle(0, r * 0.15, r * 0.78), with: .color(c))
+            var band = Path()
+            band.addArc(center: CGPoint(x: 0, y: r * 0.15), radius: r * 0.78, startAngle: .degrees(160), endAngle: .degrees(20), clockwise: true)
+            g.stroke(band, with: .color(.white.opacity(0.55)), style: StrokeStyle(lineWidth: r * 0.1, lineCap: .round, dash: [r * 0.12, r * 0.14]))
+            g.fill(Path(roundedRect: CGRect(x: -r * 0.24, y: -r * 0.8, width: r * 0.48, height: r * 0.24), cornerRadius: r * 0.06),
+                   with: .color(Color(hex: 0xE0B43A)))
+            g.stroke(circle(0, -r * 0.92, r * 0.13), with: .color(Color(hex: 0xC9982A)), lineWidth: max(1, r * 0.07))
+            g.fill(Path(ellipseIn: CGRect(x: -r * 0.48, y: -r * 0.28, width: r * 0.26, height: r * 0.36)), with: .color(.white.opacity(0.75)))
+        case .gingerman:
+            // a gingerbread man with white icing and two coloured buttons
+            let dough = Color(hex: 0xC47A3D)
+            g.fill(circle(0, -r * 0.58, r * 0.34), with: .color(dough))
+            g.fill(Path(ellipseIn: CGRect(x: -r * 0.85, y: -r * 0.3, width: r * 1.7, height: r * 0.36)), with: .color(dough))
+            g.fill(Path(ellipseIn: CGRect(x: -r * 0.42, y: -r * 0.32, width: r * 0.84, height: r * 0.86)), with: .color(dough))
+            for sx in [CGFloat(-1), 1] {
+                var leg = Path()
+                leg.addEllipse(in: CGRect(x: -r * 0.17, y: -r * 0.05, width: r * 0.34, height: r * 0.62))
+                g.fill(leg.applying(CGAffineTransform(rotationAngle: sx * 0.35).translatedBy(x: sx * r * 0.08, y: r * 0.45)), with: .color(dough))
+            }
+            let icing = StrokeStyle(lineWidth: max(1, r * 0.07), lineCap: .round)
+            for sx in [CGFloat(-1), 1] {
+                var z = Path()
+                z.move(to: CGPoint(x: sx * r * 0.62, y: -r * 0.22))
+                z.addLine(to: CGPoint(x: sx * r * 0.68, y: -r * 0.06))
+                z.addLine(to: CGPoint(x: sx * r * 0.74, y: -r * 0.22))
+                g.stroke(z, with: .color(.white), style: icing)
+                g.fill(circle(sx * r * 0.12, -r * 0.62, r * 0.05), with: .color(Color(hex: 0x3A2414)))
+            }
+            var smile = Path()
+            smile.addArc(center: CGPoint(x: 0, y: -r * 0.56), radius: r * 0.13, startAngle: .degrees(20), endAngle: .degrees(160), clockwise: false)
+            g.stroke(smile, with: .color(.white), style: icing)
+            g.fill(circle(0, -r * 0.1, r * 0.08), with: .color(c))
+            g.fill(circle(0, r * 0.14, r * 0.08), with: .color(c))
+        case .cookie:
+            // a round cookie with coloured icing and sprinkles
+            g.fill(circle(0, 0, r * 0.75), with: .color(Color(hex: 0xD99A5B)))
+            g.fill(circle(0, 0, r * 0.55), with: .color(c))
+            for (x, y, col) in [(-0.2, -0.22, 0xFFFFFF), (0.22, -0.1, 0xFFD36E), (-0.05, 0.25, 0x7FD9E0), (0.25, 0.22, 0xFFFFFF)] as [(CGFloat, CGFloat, UInt32)] {
+                g.fill(Path(roundedRect: CGRect(x: x * r - r * 0.08, y: y * r - r * 0.03, width: r * 0.16, height: r * 0.06), cornerRadius: r * 0.03),
+                       with: .color(Color(hex: col)))
+            }
+        case .wreath:
+            // a green ring with berries and a bow
+            let pine = Color(hex: 0x3E8E4F), dark = Color(hex: 0x2A6B3A)
+            g.stroke(circle(0, 0, r * 0.62), with: .color(pine), lineWidth: r * 0.4)
+            for k in 0..<8 {
+                let a = Double(k) * .pi / 4
+                g.fill(circle(CGFloat(cos(a)) * r * 0.66, CGFloat(sin(a)) * r * 0.66, r * 0.13), with: .color(dark))
+            }
+            for (x, y) in [(-0.55, -0.35), (0.6, -0.25), (0.1, -0.68)] as [(CGFloat, CGFloat)] {
+                g.fill(circle(x * r, y * r, r * 0.1), with: .color(Color(hex: 0xE0413A)))
+            }
+            var bow = Path()
+            bow.move(to: CGPoint(x: 0, y: r * 0.62))
+            bow.addLine(to: CGPoint(x: -r * 0.38, y: r * 0.4)); bow.addLine(to: CGPoint(x: -r * 0.38, y: r * 0.84)); bow.closeSubpath()
+            bow.move(to: CGPoint(x: 0, y: r * 0.62))
+            bow.addLine(to: CGPoint(x: r * 0.38, y: r * 0.4)); bow.addLine(to: CGPoint(x: r * 0.38, y: r * 0.84)); bow.closeSubpath()
+            g.fill(bow, with: .color(c))
+            g.fill(circle(0, r * 0.62, r * 0.1), with: .color(c))
+        case .candyCane:
+            // a white hook with stripes in the magic's colour
+            var cane = Path()
+            cane.move(to: CGPoint(x: r * 0.3, y: r))
+            cane.addLine(to: CGPoint(x: r * 0.3, y: -r * 0.35))
+            cane.addArc(center: CGPoint(x: -r * 0.05, y: -r * 0.35), radius: r * 0.35, startAngle: .degrees(0), endAngle: .degrees(180), clockwise: true)
+            cane.addLine(to: CGPoint(x: -r * 0.4, y: -r * 0.15))
+            let w = r * 0.28
+            g.stroke(cane, with: .color(.white), style: StrokeStyle(lineWidth: w, lineCap: .round))
+            g.stroke(cane, with: .color(c), style: StrokeStyle(lineWidth: w, lineCap: .butt, dash: [w * 0.55, w * 0.65]))
+        case .aurora:
+            // a soft curtain of polar light: a wavy band, bright in the middle, fading up and down
+            var band = Path()
+            let steps = 10
+            for i in 0...steps {
+                let x = -r + 2 * r * CGFloat(i) / CGFloat(steps)
+                let y = -r * 1.1 + CGFloat(sin(Double(i) * 0.9)) * r * 0.18
+                if i == 0 { band.move(to: CGPoint(x: x, y: y)) } else { band.addLine(to: CGPoint(x: x, y: y)) }
+            }
+            for i in stride(from: steps, through: 0, by: -1) {
+                let x = -r + 2 * r * CGFloat(i) / CGFloat(steps)
+                band.addLine(to: CGPoint(x: x, y: r * 0.9 + CGFloat(sin(Double(i) * 0.9 + 1)) * r * 0.15))
+            }
+            band.closeSubpath()
+            g.fill(band, with: .linearGradient(Gradient(stops: [.init(color: c.opacity(0), location: 0),
+                                                                  .init(color: c.opacity(0.55), location: 0.55),
+                                                                  .init(color: c.opacity(0.2), location: 0.85),
+                                                                  .init(color: c.opacity(0), location: 1)]),
+                                               startPoint: CGPoint(x: 0, y: -r * 1.2), endPoint: CGPoint(x: 0, y: r * 1.05)))
         case .rainbow:
             // a small rainbow: four bands over a little cloud at each foot
             let bands: [UInt32] = [0xFF6F91, 0xFFC94D, 0x5ED38F, 0x5FA8F0]

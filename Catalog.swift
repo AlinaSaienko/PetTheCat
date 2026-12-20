@@ -313,7 +313,8 @@ enum SharedCollection {
 // MARK: - Pet Magic: what flies out of the fur while a cat is petted
 
 /// The shapes a magic's particles can have (drawn by PetSparkle in GlowArt.swift).
-enum MagicShape: String, Codable { case twinkle, speck, star, heart, snowflake, bubble, paw, leaf, rainbow, comet }
+enum MagicShape: String, Codable { case twinkle, speck, star, heart, snowflake, bubble, paw, leaf, rainbow, comet,
+    bauble, gingerman, cookie, wreath, candyCane, aurora }
 
 /// One magic in the shop. Bought once with treats, it works on every cat, from every series.
 struct Magic: Identifiable, Equatable {
@@ -360,6 +361,19 @@ struct Magic: Identifiable, Equatable {
         // little rainbow arcs with sparkles in every rainbow colour (the arcs paint their own bands)
         Magic(id: "rainbow", name: "Rainbow Trail", price: 250, theme: "Glow", rare: true, shapes: [.rainbow, .rainbow, .twinkle, .twinkle, .twinkle],
               colors: [0xFF6F91, 0xFFA94D, 0xFFCC33, 0x5ED38F, 0x4DABF7, 0x9775FA], rise: 0.8, spin: 0.25, size: 1.35, cycle: true),
+        // Winter: Christmas tree toys, gingerbread, wreaths, candy canes
+        Magic(id: "baubles", name: "Tree Baubles", price: 80, theme: "Winter", shapes: [.bauble, .bauble, .twinkle],
+              colors: [0xE0413A, 0x2E8B57, 0xD9A21B, 0x3A7BD5, 0xB98AF2], rise: 0.8, spin: 0.35, size: 1.3),
+        Magic(id: "gingerbread", name: "Gingerbread", price: 80, theme: "Winter", shapes: [.gingerman, .gingerman, .cookie],
+              colors: [0xE0413A, 0x3E9E4F, 0xF7F2EA, 0xF06BA8], rise: 0.75, spin: 0.6, size: 1.4),
+        Magic(id: "wreaths", name: "Christmas Wreaths", price: 100, theme: "Winter", shapes: [.wreath, .wreath, .speck],
+              colors: [0xD9433F, 0xC8323C, 0xD9A21B], rise: 0.7, spin: 0.25, size: 1.45),
+        Magic(id: "candycanes", name: "Candy Canes", price: 60, theme: "Winter", shapes: [.candyCane, .candyCane, .speck],
+              colors: [0xE0413A, 0x3E9E4F, 0xF06BA8], rise: 0.85, spin: 1.1, size: 1.3),
+        // Glow: soft curtains of polar light drifting up, with a few stars
+        Magic(id: "aurora", name: "Northern Lights", price: 200, theme: "Glow", rare: true,
+              shapes: [.aurora, .aurora, .aurora, .twinkle],
+              colors: [0x5EE6A8, 0x4FD6E0, 0xA07BFF, 0xFF8AD0, 0x7DFFB2], rise: 0.4, drift: 1.4, spin: 0.12, size: 2.6),
     ]
 
     static func by(_ id: String) -> Magic? { all.first { $0.id == id } }
