@@ -6,6 +6,8 @@ const BUNDLE_ID = Deno.env.get("APP_BUNDLE_ID") ?? "com.alinasaienko.PetTheCat";
 // Each paid series sells a box and a weekly pass (Glow Fluff, Wild Cubs …).
 const BOX_IDS = ["com.alinasaienko.PetTheCat.glowbox", "com.alinasaienko.PetTheCat.cubsbox"];
 const PASS_IDS = ["com.alinasaienko.PetTheCat.glowpass.weekly", "com.alinasaienko.PetTheCat.cubspass.weekly"];
+// Pet Magic treat packs (consumable)
+const TREAT_IDS = ["com.alinasaienko.PetTheCat.treats120", "com.alinasaienko.PetTheCat.treats650", "com.alinasaienko.PetTheCat.treats1400"];
 
 const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, {
   auth: { persistSession: false },
@@ -65,7 +67,7 @@ async function savePurchase(tx: Record<string, any>, playerId?: string) {
     original_transaction_id: String(tx.originalTransactionId),
     player_id: player,
     product_id: tx.productId,
-    kind: PASS_IDS.includes(tx.productId) ? "pass" : "box",
+    kind: PASS_IDS.includes(tx.productId) ? "pass" : TREAT_IDS.includes(tx.productId) ? "treats" : "box",
     quantity: tx.quantity ?? 1,
     purchased_at: iso(tx.purchaseDate),
     expires_at: iso(tx.expiresDate),

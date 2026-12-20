@@ -10,6 +10,8 @@ import { createClient } from "npm:@supabase/supabase-js@2.45.4";
 const PACKAGE = Deno.env.get("PLAY_PACKAGE_NAME") ?? "com.alinasaienko.pocketpurr";
 const BOX_IDS = ["glow_box", "cubs_box"];
 const PASS_IDS = ["glow_pass_weekly", "cubs_pass_weekly"];
+// Pet Magic treat packs (consumable)
+const TREAT_IDS = ["treats_120", "treats_650", "treats_1400"];
 const API = "https://androidpublisher.googleapis.com/androidpublisher/v3/applications";
 
 const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, {
@@ -67,7 +69,7 @@ Deno.serve(async (req) => {
   if (!purchaseToken || !productId) return json({ error: "purchaseToken or productId missing" }, 400);
   if (body.packageName && body.packageName !== PACKAGE) return json({ error: "unknown app" }, 400);
   const isPass = PASS_IDS.includes(productId);
-  if (!isPass && !BOX_IDS.includes(productId)) return json({ error: "unknown product" }, 400);
+  if (!isPass && !BOX_IDS.includes(productId) && !TREAT_IDS.includes(productId)) return json({ error: "unknown product" }, 400);
 
   try {
     const tok = encodeURIComponent(purchaseToken);
@@ -107,7 +109,7 @@ Deno.serve(async (req) => {
       original_transaction_id: orderId.split("..")[0],
       player_id: player,
       product_id: productId,
-      kind: isPass ? "pass" : "box",
+      kind: isPass ? "pass" : TREAT_IDS.includes(productId) ? "treats" : "box",
       quantity: isPass ? 1 : p.quantity ?? 1,
       purchased_at: purchasedAt ?? new Date().toISOString(),
       expires_at: expiresAt,
