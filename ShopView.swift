@@ -768,7 +768,10 @@ struct MagicPickerSheet: View {
 
     private func tile(_ id: String, title: String, magic m: Magic?) -> some View {
         MagicTile(title: title, magic: m, status: id == current ? "Wearing" : "", statusColor: Palette.red,
-                  selected: id == choice) { picked = id }
+                  selected: id == choice) {
+            picked = id
+            if let m { Purr.shared.playMagic(m.sound) }
+        }
     }
 
     /// today's daily treats, right here so nobody has to go looking for them
@@ -860,7 +863,10 @@ struct MagicShopView: View {
                     ForEach(shown) { m in
                         MagicTile(title: m.name, magic: m, status: status(m),
                                   statusColor: wornHere == m.id ? Palette.red : m.rare ? Palette.gold : Palette.muted,
-                                  selected: m.id == selectedID, dark: m.rare) { selectedID = m.id }
+                                  selected: m.id == selectedID, dark: m.rare) {
+                            selectedID = m.id
+                            Purr.shared.playMagic(m.sound)   // a taste of its sound
+                        }
                     }
                 }
                 actionButton

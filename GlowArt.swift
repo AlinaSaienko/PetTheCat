@@ -404,7 +404,12 @@ struct PetSparkle {
         let t = CGFloat(dt)
         x += vx * t
         y += vy * t
-        if shape == .bubble { x += CGFloat(sin(age * 3 + beat)) * 18 * t }
+        // bubbles and petals sway as they rise; fireflies wander
+        if shape == .bubble || shape == .petal { x += CGFloat(sin(age * 3 + beat)) * 18 * t }
+        if shape == .firefly {
+            x += CGFloat(sin(age * 2.3 + beat)) * 30 * t
+            y += CGFloat(cos(age * 1.7 + beat * 1.3)) * 22 * t
+        }
         vx *= 1 - 1.1 * t
         vy = vy * (1 - 0.9 * t) + 25 * t
     }
@@ -438,19 +443,27 @@ struct PetSparkle {
             let fade = min(1, s.age / 0.08) * (t < 0.6 ? 1 : max(0, (1 - t) / 0.4))
             let tw = s.shape == .twinkle || s.shape == .speck || s.shape == .star || s.shape == .comet ? 0.7 + 0.3 * sin(s.age * 16 + s.beat) : 1
             let r = s.size * CGFloat(tw) * CGFloat(1 - 0.3 * t)
+            // fireflies blink on and off, each on its own beat
+            let blink = s.shape == .firefly ? max(0.08, sin(s.age * 4 + s.beat)) : 1
             guard fade > 0.01, r > 0.3 else { continue }
             var g = ctx
-            g.opacity = fade
+            g.opacity = fade * blink
             g.translateBy(x: s.x, y: s.y)
             let c = Color(hex: s.color)
             // a soft coloured glow behind it: a radial gradient, not a blur (a full-screen blur every frame lagged)
             let glow = r * 1.5
-            if s.shape != .aurora { g.fill(Path(ellipseIn: CGRect(x: -glow, y: -glow, width: glow * 2, height: glow * 2)),
+            if s.shape != .aurora && s.shape != .firefly { g.fill(Path(ellipseIn: CGRect(x: -glow, y: -glow, width: glow * 2, height: glow * 2)),
                    with: .radialGradient(Gradient(colors: [c.opacity(0.45), c.opacity(0)]), center: .zero, startRadius: 0, endRadius: glow)) }
             if s.shape == .comet {
                 // a shooting star points the way it flies, its tail trailing behind
                 g.rotate(by: .radians(atan2(Double(s.vy), Double(s.vx))))
-            } else if s.shape != .bubble {
+            } else if s.shape == .confetti {
+                // a paper flake tumbling: it turns and flips
+                g.rotate(by: .radians(s.spin * s.age))
+                g.scaleBy(x: CGFloat(cos(s.age * 7 + s.beat)), y: 1)
+            } else if s.shape == .note || s.shape == .petal {
+                g.rotate(by: .radians(sin(s.age * 2.5 + s.beat) * 0.35 + s.spin * s.age * 0.3))
+            } else if s.shape != .bubble && s.shape != .firefly {
                 g.rotate(by: .radians(s.spin * s.age))
             }
             drawShape(s.shape, r: r, color: c, in: g)
@@ -626,6 +639,43 @@ struct PetSparkle {
                                                                   .init(color: c.opacity(0.2), location: 0.85),
                                                                   .init(color: c.opacity(0), location: 1)]),
                                                startPoint: CGPoint(x: 0, y: -r * 1.2), endPoint: CGPoint(x: 0, y: r * 1.05)))
+        case .firefly:
+            // a warm glowing dot
+            g.fill(circle(0, 0, r * 1.6), with: .radialGradient(Gradient(colors: [c.opacity(0.75), c.opacity(0)]),
+                                                               center: .zero, startRadius: 0, endRadius: r * 1.6))
+            g.fill(circle(0, 0, r * 0.32), with: .color(c))
+            g.fill(circle(0, 0, r * 0.16), with: .color(.white))
+        case .marshmallow:
+            // a soft little cylinder, lit from the top
+            let body = CGRect(x: -r * 0.6, y: -r * 0.35, width: r * 1.2, height: r * 0.9)
+            g.fill(Path(roundedRect: body, cornerRadius: r * 0.3), with: .color(c))
+            g.fill(Path(ellipseIn: CGRect(x: -r * 0.6, y: -r * 0.55, width: r * 1.2, height: r * 0.45)), with: .color(.white))
+            g.stroke(Path(roundedRect: body.insetBy(dx: 0, dy: -r * 0.1).offsetBy(dx: 0, dy: -r * 0.1), cornerRadius: r * 0.32),
+                     with: .color(Color(hex: 0xD8BFAE)), lineWidth: max(1, r * 0.07))
+        case .note:
+            // an eighth note
+            g.fill(Path(ellipseIn: CGRect(x: -r * 0.62, y: r * 0.2, width: r * 0.62, height: r * 0.46))
+                    .applying(CGAffineTransform(rotationAngle: -0.4)), with: .color(c))
+            var stem = Path()
+            stem.move(to: CGPoint(x: -r * 0.08, y: r * 0.3)); stem.addLine(to: CGPoint(x: -r * 0.08, y: -r * 0.8))
+            g.stroke(stem, with: .color(c), lineWidth: max(1, r * 0.13))
+            var flag = Path()
+            flag.move(to: CGPoint(x: -r * 0.08, y: -r * 0.8))
+            flag.addQuadCurve(to: CGPoint(x: r * 0.45, y: -r * 0.2), control: CGPoint(x: r * 0.45, y: -r * 0.55))
+            g.stroke(flag, with: .color(c), style: StrokeStyle(lineWidth: max(1, r * 0.13), lineCap: .round))
+        case .petal:
+            // a cherry blossom petal with a little notch at the tip
+            var p = Path()
+            p.move(to: CGPoint(x: 0, y: r * 0.85))
+            p.addCurve(to: CGPoint(x: -r * 0.18, y: -r * 0.7), control1: CGPoint(x: -r * 0.75, y: r * 0.3), control2: CGPoint(x: -r * 0.6, y: -r * 0.6))
+            p.addLine(to: CGPoint(x: 0, y: -r * 0.5))
+            p.addLine(to: CGPoint(x: r * 0.18, y: -r * 0.7))
+            p.addCurve(to: CGPoint(x: 0, y: r * 0.85), control1: CGPoint(x: r * 0.6, y: -r * 0.6), control2: CGPoint(x: r * 0.75, y: r * 0.3))
+            p.closeSubpath()
+            g.fill(p, with: .color(c))
+            g.fill(Path(ellipseIn: CGRect(x: -r * 0.12, y: r * 0.25, width: r * 0.24, height: r * 0.45)), with: .color(.white.opacity(0.5)))
+        case .confetti:
+            g.fill(Path(roundedRect: CGRect(x: -r * 0.28, y: -r * 0.55, width: r * 0.56, height: r * 1.1), cornerRadius: r * 0.08), with: .color(c))
         case .rainbow:
             // a small rainbow: four bands over a little cloud at each foot
             let bands: [UInt32] = [0xFF6F91, 0xFFC94D, 0x5ED38F, 0x5FA8F0]

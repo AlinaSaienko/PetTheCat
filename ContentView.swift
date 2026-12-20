@@ -40,6 +40,8 @@ struct ContentView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// Rainbow Trail takes its colours in turn
     @State private var sparkleCount = 0
+    /// seconds until a magic may make its sound again
+    @State private var magicSoundTimer: Double = 0
     /// seconds of purring since the last treat (a treat per purring minute)
     @State private var purrSeconds: Double = 0
     @State private var showMagic = false
@@ -600,7 +602,15 @@ struct ContentView: View {
         while sparkleTrail >= spacing {
             sparkleTrail -= spacing
             if sparkles.count < PetSparkle.cap { sparkles.append(.make(at: p, magic: m, index: sparkleCount)); sparkleCount += 1 }
+            magicSound(m)
         }
+    }
+
+    /// A magic's little sound, at most about every 1.4 s so it never chatters.
+    private func magicSound(_ m: Magic) {
+        guard magicSoundTimer <= 0 else { return }
+        purr.playMagic(m.sound)
+        magicSoundTimer = 1.4
     }
 
     /// Moves the sparkles, and while the cat purrs hard, puffs a few more out from under the finger.
@@ -611,12 +621,14 @@ struct ContentView: View {
             sparkles.removeAll { $0.age >= $0.life }
         }
         sparkleBurst -= dt
+        magicSoundTimer -= dt
         guard !reduceMotion, touching, level > 0.55, sparkleBurst <= 0,
               let m = magic, let p = lastPoint else { return }
         for _ in 0..<7 where sparkles.count < PetSparkle.cap {
             sparkles.append(.make(at: p, magic: m, burst: true, index: sparkleCount))
             sparkleCount += 1
         }
+        magicSound(m)
         sparkleBurst = 0.7
     }
 

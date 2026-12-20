@@ -314,7 +314,10 @@ enum SharedCollection {
 
 /// The shapes a magic's particles can have (drawn by PetSparkle in GlowArt.swift).
 enum MagicShape: String, Codable { case twinkle, speck, star, heart, snowflake, bubble, paw, leaf, rainbow, comet,
-    bauble, gingerman, cookie, wreath, candyCane, aurora }
+    bauble, gingerman, cookie, wreath, candyCane, aurora, firefly, marshmallow, note, petal, confetti }
+
+/// The little sound a magic makes while it flies (synthesized in Purr.swift, quiet, at most about every 1.4 s).
+enum MagicSound: String, CaseIterable { case twinkle, shimmer, bells, pop, crunch, notes, popper, patter, rustle }
 
 /// One magic in the shop. Bought once with treats, it works on every cat, from every series.
 struct Magic: Identifiable, Equatable {
@@ -338,7 +341,16 @@ struct Magic: Identifiable, Equatable {
     /// a series' own magic shows in the shop only once that series' boxes are on sale (nil = always)
     var series: String? = nil
 
-    static let themes = ["Glow", "Wild", "Onesie", "Winter"]
+    static let themes = ["Glow", "Winter", "Party", "Spring", "Wild", "Onesie"]
+
+    var sound: MagicSound { Magic.sounds[id] ?? .twinkle }
+    private static let sounds: [String: MagicSound] = [
+        "sparkle": .twinkle, "stars": .twinkle, "glow": .twinkle, "rainbow": .shimmer, "aurora": .shimmer,
+        "fireflies": .shimmer, "petals": .shimmer, "snow": .shimmer,
+        "hearts": .pop, "bubbles": .pop, "marshmallows": .pop,
+        "baubles": .bells, "wreaths": .bells, "candycanes": .bells,
+        "gingerbread": .crunch, "notes": .notes, "confetti": .popper, "paws": .patter, "leaves": .rustle,
+    ]
 
     // Prices are placeholders until Alina sets them.
     static let all: [Magic] = [
@@ -374,6 +386,16 @@ struct Magic: Identifiable, Equatable {
         Magic(id: "aurora", name: "Northern Lights", price: 200, theme: "Glow", rare: true,
               shapes: [.aurora, .aurora, .aurora, .twinkle],
               colors: [0x5EE6A8, 0x4FD6E0, 0xA07BFF, 0xFF8AD0, 0x7DFFB2], rise: 0.4, drift: 1.4, spin: 0.12, size: 2.6),
+        Magic(id: "fireflies", name: "Fireflies", price: 120, theme: "Glow", shapes: [.firefly],
+              colors: [0xFFE66D, 0xD4FF6B, 0xFFF3B0, 0xFFD36E], rise: 0.3, drift: 1.2, spin: 0, size: 1.1),
+        Magic(id: "marshmallows", name: "Cocoa Marshmallows", price: 60, theme: "Winter", shapes: [.marshmallow, .marshmallow, .speck],
+              colors: [0xFFF6EE, 0xFFD1E3, 0xF3E3D3, 0xC98A5B], rise: 0.75, spin: 0.8, size: 1.2),
+        Magic(id: "notes", name: "Music Notes", price: 80, theme: "Party", shapes: [.note],
+              colors: [0x9775FA, 0xF06BA8, 0x4DABF7, 0xFFA94D, 0x3FB98A], rise: 0.6, drift: 0.9, spin: 0.25, size: 1.35),
+        Magic(id: "confetti", name: "Confetti", price: 80, theme: "Party", shapes: [.confetti, .confetti, .confetti, .speck],
+              colors: [0xFF6B6B, 0xFFD43B, 0x4DABF7, 0x69DB7C, 0xF06BA8, 0x9775FA], rise: 1.4, drift: 1.6, spin: 2.5, size: 0.95),
+        Magic(id: "petals", name: "Cherry Blossoms", price: 80, theme: "Spring", shapes: [.petal, .petal, .petal, .speck],
+              colors: [0xFFB7CE, 0xFF9EBB, 0xFFC8D8, 0xF7A1C4], rise: 0.45, drift: 1.3, spin: 1.2, size: 1.15),
     ]
 
     static func by(_ id: String) -> Magic? { all.first { $0.id == id } }

@@ -14,6 +14,9 @@ final class Purr {
     enum Effect { case jingle, chime, secretChime, tap }
     private let fxPlayer = AVAudioPlayerNode()
     private var fxBuffers: [Effect: AVAudioPCMBuffer] = [:]
+    /// Pet Magic sounds: a few takes of each, so they don't repeat exactly. Own player: a new one cuts the last.
+    private let magicPlayer = AVAudioPlayerNode()
+    private var magicBuffers: [MagicSound: [AVAudioPCMBuffer]] = [:]
     /// meows and hisses get their own player, so a new one cuts off the last one
     /// instead of queueing behind a long chime
     private let voicePlayer = AVAudioPlayerNode()
@@ -69,6 +72,9 @@ final class Purr {
         engine.attach(fxPlayer)
         engine.connect(fxPlayer, to: engine.mainMixerNode, format: format)
         fxBuffers = Purr.makeEffects(format: format)
+        engine.attach(magicPlayer)
+        engine.connect(magicPlayer, to: engine.mainMixerNode, format: format)
+        magicBuffers = Purr.makeMagicSounds(format: format)
         engine.attach(voicePlayer)
         engine.attach(voicePitch)
         engine.connect(voicePlayer, to: voicePitch, format: format)
@@ -123,11 +129,20 @@ final class Purr {
         if !fxPlayer.isPlaying { fxPlayer.play() }
     }
 
+    /// A Pet Magic's little sound (cuts off the one before, so they never pile up).
+    func playMagic(_ sound: MagicSound) {
+        guard let buffer = magicBuffers[sound]?.randomElement() else { return }
+        guard engine.isRunning else { restart(); return }
+        magicPlayer.scheduleBuffer(buffer, at: nil, options: .interrupts, completionHandler: nil)
+        if !magicPlayer.isPlaying { magicPlayer.play() }
+    }
+
     /// Silences everything right away: bells and chimes (queued ones too), meows, the purr and its vibration.
     /// Called when the player picks another cat or a screen or pop-up opens.
     func stopAll() {
         if engine.isRunning {
             fxPlayer.stop()      // also drops buffers still waiting to play
+            magicPlayer.stop()
             voicePlayer.stop()
         }
         level = 0                // the purr fades out within a few milliseconds
@@ -211,6 +226,117 @@ final class Purr {
             return 0.10 * (a + b)
         }
         out[.tap] = buffer(0.25) { t in 0.45 * sin(2 * Float.pi * 110 * t) * exp(-t * 22) }
+        return out
+    }
+
+    /// Pet Magic sounds, synthesized once at start-up. Kept quiet so they sit under the purr.
+    private static func makeMagicSounds(format: AVAudioFormat) -> [MagicSound: [AVAudioPCMBuffer]] {
+        let sr = Float(format.sampleRate)
+        func buffer(_ seconds: Float, _ f: (Float) -> Float) -> AVAudioPCMBuffer? {
+            let n = AVAudioFrameCount(seconds * sr)
+            guard let b = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: n), let ch = b.floatChannelData else { return nil }
+            b.frameLength = n
+            for i in 0..<Int(n) {
+                // a short fade at the very end, so nothing clicks
+                let edge = min(1, Float(Int(n) - i) / (sr * 0.01))
+                ch[0][i] = f(Float(i) / sr) * edge
+            }
+            return b
+        }
+        func bell(_ t: Float, _ freq: Float, _ decay: Float) -> Float {
+            guard t >= 0 else { return 0 }
+            let w = 2 * Float.pi * freq * t
+            let e = exp(-t * decay)
+            return min(1, t * 500) * e * (sin(w) + 0.4 * e * sin(w * 2.76))
+        }
+        /// wooden mallet: a round tone with a quick knock
+        func marimba(_ t: Float, _ freq: Float) -> Float {
+            guard t >= 0 else { return 0 }
+            let w = 2 * Float.pi * freq * t
+            return min(1, t * 800) * exp(-t * 7) * (sin(w) + 0.25 * exp(-t * 30) * sin(w * 4))
+        }
+        /// soft noise, smoothed (a one-pole low-pass); `seed` picks the take. Call it once per sample, in order.
+        func noiseMaker(_ seed: UInt32, smooth: Float) -> () -> Float {
+            var state = seed
+            var low: Float = 0
+            return {
+                state = state &* 1664525 &+ 1013904223
+                let white = Float(state >> 8) / Float(1 << 24) * 2 - 1
+                low += smooth * (white - low)
+                return low
+            }
+        }
+        var out: [MagicSound: [AVAudioPCMBuffer]] = [:]
+        // high little twinkles
+        let twinkles: [[Float]] = [[2637, 3136], [2349, 2960], [2793, 3520]]
+        out[.twinkle] = twinkles.compactMap { f in
+            buffer(0.7) { t in 0.05 * (bell(t, f[0], 9) + bell(t - 0.07, f[1], 10)) }
+        }
+        // a wind chime: five soft bells from a pentatonic scale
+        let chimes: [[Float]] = [[1568, 2093, 1760, 2637, 2349], [2093, 1760, 2349, 1568, 2637]]
+        out[.shimmer] = chimes.compactMap { fs in
+            buffer(1.3) { t in
+                var v: Float = 0
+                for (k, f) in fs.enumerated() { v += bell(t - Float(k) * 0.06, f, 5) }
+                return 0.03 * v
+            }
+        }
+        // sleigh bells
+        out[.bells] = [0, 1].compactMap { (take: Int) in
+            buffer(0.8) { t in
+                var v: Float = 0
+                for k in 0..<6 { v += bell(t - Float(k) * 0.045, k % 2 == take ? 2349 : 2793, 13) }
+                return 0.04 * v
+            }
+        }
+        // a soft bubble pop: a quick upward slide
+        let pops: [Float] = [320, 420, 520]
+        out[.pop] = pops.compactMap { f0 in
+            buffer(0.18) { t in
+                let phase: Float = 2 * Float.pi * (f0 * t + 2200 * t * t)
+                return 0.18 * sin(phase) * exp(-t * 28) * min(1, t * 600)
+            }
+        }
+        // a cookie crunch: three bursts of noise
+        let crunchSeeds: [UInt32] = [7, 19]
+        out[.crunch] = crunchSeeds.compactMap { seed in
+            let noise = noiseMaker(seed, smooth: 0.35)
+            return buffer(0.3) { t in
+                var env: Float = 0
+                for at: Float in [0, 0.06, 0.13] where t >= at { env += exp(-(t - at) * 55) }
+                return 0.16 * noise() * env
+            }
+        }
+        // three marimba notes, a few different tunes
+        let tunes: [[Float]] = [[523, 659, 784], [784, 659, 880], [587, 784, 988], [659, 523, 784]]
+        out[.notes] = tunes.compactMap { notes in
+            buffer(1.0) { t in 0.08 * (marimba(t, notes[0]) + marimba(t - 0.16, notes[1]) + marimba(t - 0.32, notes[2])) }
+        }
+        // a party popper: a puff of air, then a sprinkle of bells
+        let popperSeeds: [UInt32] = [3, 11]
+        out[.popper] = popperSeeds.compactMap { seed in
+            let noise = noiseMaker(seed, smooth: 0.5)
+            return buffer(0.9) { t in
+                let puff: Float = 0.16 * noise() * exp(-t * 30)
+                let sprinkle: Float = bell(t - 0.06, 2637, 8) + bell(t - 0.1, 3136, 8) + bell(t - 0.15, 2349, 8)
+                return puff + 0.025 * sprinkle
+            }
+        }
+        // soft paw taps
+        let taps: [[Float]] = [[170, 150], [190, 160]]
+        out[.patter] = taps.compactMap { f in
+            buffer(0.35) { t in
+                let a: Float = sin(2 * Float.pi * f[0] * t) * exp(-t * 35)
+                let b: Float = t >= 0.13 ? sin(2 * Float.pi * f[1] * (t - 0.13)) * exp(-(t - 0.13) * 35) : 0
+                return 0.22 * (a + b)
+            }
+        }
+        // leaves rustling: a gentle swell of noise
+        let rustleSeeds: [UInt32] = [5, 23]
+        out[.rustle] = rustleSeeds.compactMap { seed in
+            let noise = noiseMaker(seed, smooth: 0.25)
+            return buffer(0.5) { t in 0.07 * noise() * sin(Float.pi * min(1, t / 0.5)) }
+        }
         return out
     }
 
