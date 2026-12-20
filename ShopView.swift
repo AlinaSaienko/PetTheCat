@@ -809,12 +809,20 @@ struct MagicShopView: View {
     var startOnTreats = false
     var onClose: () -> Void
 
+    @ObservedObject var schedule = SaleSchedule.shared
     @State private var filter = "All"
-    @State private var selectedID = "hearts"
+    @State private var selectedID = "stars"
     @State private var showTreats = false
     @State private var note: String?
 
-    private var shown: [Magic] { filter == "All" ? Magic.all : Magic.all.filter { $0.theme == filter } }
+    /// Wild Cubs and Onesie Club magic waits until their boxes are on sale (magic already bought stays)
+    private func available(_ m: Magic) -> Bool {
+        guard let sid = m.series else { return true }
+        return store.ownsMagic(m) || schedule.shopSeries().contains { $0.id == sid }
+    }
+    private var forSale: [Magic] { Magic.all.filter(available) }
+    private var themes: [String] { Magic.themes.filter { t in forSale.contains { $0.theme == t } } }
+    private var shown: [Magic] { filter == "All" ? forSale : forSale.filter { $0.theme == filter } }
     private var selected: Magic { Magic.by(selectedID) ?? Magic.all[0] }
     private var wornHere: String? { store.wornMagicID(cat.id) }
     private let columns = Array(repeating: GridItem(.flexible(), spacing: 10), count: 3)
@@ -836,7 +844,7 @@ struct MagicShopView: View {
                 }
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 6) {
-                        ForEach(["All"] + Magic.themes, id: \.self) { f in
+                        ForEach(["All"] + themes, id: \.self) { f in
                             Button(f) { filter = f }
                                 .font(.system(size: 14, weight: f == filter ? .heavy : .bold))
                                 .foregroundColor(f == filter ? Palette.cream : Palette.ink)

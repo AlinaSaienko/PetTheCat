@@ -334,6 +334,8 @@ struct Magic: Identifiable, Equatable {
     var size: CGFloat = 1
     /// colours in turn instead of at random (Rainbow Trail)
     var cycle = false
+    /// a series' own magic shows in the shop only once that series' boxes are on sale (nil = always)
+    var series: String? = nil
 
     static let themes = ["Glow", "Wild", "Onesie", "Winter"]
 
@@ -342,17 +344,17 @@ struct Magic: Identifiable, Equatable {
         Magic(id: "sparkle", name: "Sparkle Burst", price: 0, theme: "Glow", shapes: [.twinkle, .twinkle, .speck],
               colors: [0xFFC94D, 0xF79AD7, 0xB98CFF, 0x7FD9E0]),
         Magic(id: "hearts", name: "Heart Puffs", price: 60, theme: "Onesie", shapes: [.heart],
-              colors: [0xF58BA8, 0xFF6FA0, 0xF7B6D2, 0xE2557E], rise: 0.8, spin: 0.4, size: 1.15),
+              colors: [0xF58BA8, 0xFF6FA0, 0xF7B6D2, 0xE2557E], rise: 0.8, spin: 0.4, size: 1.15, series: "onesie"),
         Magic(id: "snow", name: "Snowflakes", price: 80, theme: "Winter", shapes: [.snowflake, .snowflake, .speck],
               colors: [0x7FB8E8, 0x9ED0F5, 0xA8C8F0, 0x5FA8E0], rise: 0.55, spin: 0.7, size: 1.15),
         Magic(id: "stars", name: "Star Shower", price: 120, theme: "Glow", shapes: [.star, .star, .twinkle],
               colors: [0xFFD36E, 0xFFB84D, 0xC9A7F5, 0xF79AD7], rise: 1.1, spin: 1.2, size: 1.1),
         Magic(id: "bubbles", name: "Bubbles", price: 60, theme: "Onesie", shapes: [.bubble],
-              colors: [0x6FC3DC, 0xB9A6F0, 0xF7A8C8, 0x8CD9B8], rise: 0.6, drift: 0.8, spin: 0, size: 1.35),
+              colors: [0x6FC3DC, 0xB9A6F0, 0xF7A8C8, 0x8CD9B8], rise: 0.6, drift: 0.8, spin: 0, size: 1.35, series: "onesie"),
         Magic(id: "paws", name: "Paw Prints", price: 80, theme: "Wild", shapes: [.paw],
-              colors: [0xB5562A, 0xE98A3A, 0x8A5A3B, 0xD9A21B], rise: 0.7, spin: 0.3, size: 1.15),
+              colors: [0xB5562A, 0xE98A3A, 0x8A5A3B, 0xD9A21B], rise: 0.7, spin: 0.3, size: 1.15, series: "cubs"),
         Magic(id: "leaves", name: "Jungle Leaves", price: 80, theme: "Wild", shapes: [.leaf],
-              colors: [0x5BAF5B, 0x8CCB5E, 0x3E8E4F, 0xC9B43A], rise: 0.75, drift: 1.2, spin: 1.6, size: 1.2),
+              colors: [0x5BAF5B, 0x8CCB5E, 0x3E8E4F, 0xC9B43A], rise: 0.75, drift: 1.2, spin: 1.6, size: 1.2, series: "cubs"),
         // little rainbow arcs with sparkles in every rainbow colour (the arcs paint their own bands)
         Magic(id: "rainbow", name: "Rainbow Trail", price: 250, theme: "Glow", rare: true, shapes: [.rainbow, .rainbow, .twinkle, .twinkle, .twinkle],
               colors: [0xFF6F91, 0xFFA94D, 0xFFCC33, 0x5ED38F, 0x4DABF7, 0x9775FA], rise: 0.8, spin: 0.25, size: 1.35, cycle: true),
