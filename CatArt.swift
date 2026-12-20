@@ -847,8 +847,10 @@ struct CatArt {
         func line(_ w: CGFloat) -> StrokeStyle { StrokeStyle(lineWidth: w, lineCap: .round, lineJoin: .round) }
 
         // Cartoon "happy vibes": zig-zags around him when he's really satisfied
+        // Glow Fluff shows sparkles instead of zig-zags and happy words (angry ones stay)
+        let sparkly = b.glow?.petSparkles.isEmpty == false
         let joy = max(0, (it - 0.6) / 0.4) * (1 - irr)
-        if joy > 0.01 {
+        if joy > 0.01 && !sparkly {
             let top = hy - r * 1.15
             let cc = pt(g.bx, (top + g.floorY) / 2)
             let rx = g.bRX * 1.75, ry = (g.floorY - top) / 2 * 1.02
@@ -875,7 +877,7 @@ struct CatArt {
 
         // Comic words: clear near the cat, fading out as they float away, always inside the screen
         let headTop = hy - r
-        for w in words {
+        for w in words where !(sparkly && !w.angry) {
             let pop = min(1, w.age / 0.15)
             let t = min(1, w.age / w.life)
             let fade = t < 0.35 ? 1 : 1 - pow((t - 0.35) / 0.65, 1.6)

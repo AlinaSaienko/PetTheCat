@@ -540,7 +540,7 @@ struct ContentView: View {
     /// Glow Fluff: a sparkle for every bit the finger travels (more strokes, more sparkles)
     private func trailSparkles(at p: CGPoint, moved: CGFloat, zone z: Zone) {
         guard let colors = breed.glow?.petSparkles, !colors.isEmpty, !z.disliked, irritation < 0.5 else { return }
-        let spacing: CGFloat = reduceMotion ? 40 : 16
+        let spacing: CGFloat = reduceMotion ? 40 : 14
         sparkleTrail += moved
         while sparkleTrail >= spacing {
             sparkleTrail -= spacing
@@ -558,10 +558,10 @@ struct ContentView: View {
         sparkleBurst -= dt
         guard !reduceMotion, touching, level > 0.55, sparkleBurst <= 0,
               let colors = breed.glow?.petSparkles, !colors.isEmpty, let p = lastPoint else { return }
-        for _ in 0..<5 where sparkles.count < PetSparkle.cap {
+        for _ in 0..<7 where sparkles.count < PetSparkle.cap {
             sparkles.append(.make(at: p, colors: colors, burst: true))
         }
-        sparkleBurst = 0.9
+        sparkleBurst = 0.7
     }
 
     private func updateWords() {
@@ -591,6 +591,8 @@ struct ContentView: View {
                 addWord(["😾", "🙀", "😾"].randomElement()!, angry: true)
             }
             wordTimer = 0.75
+        } else if breed.glow?.petSparkles.isEmpty == false {
+            // Glow Fluff: sparkles instead of happy words and emoji
         } else if intensity > 0.2 && (touching || intensity > 0.5) {
             let special = Catalog.specialWords(breed.id)
             let r = Double.random(in: 0...1)

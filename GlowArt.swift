@@ -383,14 +383,16 @@ struct PetSparkle {
     var star: Bool
 
     /// at most this many on screen, so the cat stays smooth
-    static let cap = 70
+    static let cap = 110
 
     /// A new sparkle at the finger, flying up and out.
     static func make(at p: CGPoint, colors: [UInt32], burst: Bool = false) -> PetSparkle {
-        let speed: CGFloat = burst ? 1.5 : 1
-        return PetSparkle(x: p.x + .random(in: -10...10), y: p.y + .random(in: -8...8),
-                          vx: .random(in: -110...110) * speed, vy: .random(in: -260 ... -110) * speed,
-                          life: .random(in: 0.8...1.4), size: .random(in: 4.5...9.5),
+        let speed: CGFloat = burst ? 1.4 : 1
+        // a few big ones among the small, so they read from across the screen
+        let big = Double.random(in: 0...1) < 0.3
+        return PetSparkle(x: p.x + .random(in: -28...28), y: p.y + .random(in: -20...20),
+                          vx: .random(in: -170...170) * speed, vy: .random(in: -340 ... -170) * speed,
+                          life: .random(in: 1.6...2.6), size: big ? .random(in: 13...19) : .random(in: 6...11),
                           color: colors.randomElement() ?? 0xFFFFFF,
                           spin: .random(in: -3...3), beat: .random(in: 0...6.3),
                           star: Double.random(in: 0...1) < 0.7)
@@ -402,25 +404,26 @@ struct PetSparkle {
         let t = CGFloat(dt)
         x += vx * t
         y += vy * t
-        vx *= 1 - 1.6 * t
-        vy = vy * (1 - 1.6 * t) + 90 * t
+        // slow down gently but keep rising, so they float up into the background
+        vx *= 1 - 1.1 * t
+        vy = vy * (1 - 0.9 * t) + 25 * t
     }
 
     static func draw(_ list: [PetSparkle], in ctx: GraphicsContext) {
         guard !list.isEmpty else { return }
         func look(_ s: PetSparkle) -> (fade: Double, r: CGFloat) {
             let t = s.age / s.life
-            let fade = min(1, s.age / 0.08) * (t < 0.55 ? 1 : max(0, (1 - t) / 0.45))
+            let fade = min(1, s.age / 0.08) * (t < 0.6 ? 1 : max(0, (1 - t) / 0.4))
             let tw = 0.7 + 0.3 * sin(s.age * 16 + s.beat)
-            return (fade, s.size * CGFloat(tw) * CGFloat(1 - 0.4 * t))
+            return (fade, s.size * CGFloat(tw) * CGFloat(1 - 0.3 * t))
         }
         // a soft coloured glow behind them all
         ctx.drawLayer { l in
-            l.addFilter(.blur(radius: 4))
+            l.addFilter(.blur(radius: 6))
             for s in list {
                 let (fade, r) = look(s)
                 l.fill(Path(ellipseIn: CGRect(x: s.x - r, y: s.y - r, width: r * 2, height: r * 2)),
-                       with: .color(Color(hex: s.color).opacity(0.45 * fade)))
+                       with: .color(Color(hex: s.color).opacity(0.5 * fade)))
             }
         }
         for s in list {

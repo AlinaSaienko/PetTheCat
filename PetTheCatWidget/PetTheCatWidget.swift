@@ -41,9 +41,9 @@ extension CatArt {
         guard let frame, !art.silhouette, let colors = art.breed.glow?.petSparkles, !colors.isEmpty else { return [] }
         // x, y (share of the widget's side), size (share of the side), star or speck
         let spots: [[(CGFloat, CGFloat, CGFloat, Bool)]] = [
-            [(0.12, 0.24, 0.045, true), (0.88, 0.34, 0.035, true), (0.07, 0.66, 0.026, false), (0.90, 0.72, 0.040, true), (0.30, 0.10, 0.022, false)],
-            [(0.84, 0.16, 0.045, true), (0.10, 0.42, 0.036, true), (0.88, 0.56, 0.024, false), (0.07, 0.82, 0.034, true), (0.66, 0.06, 0.022, false)],
-            [(0.20, 0.14, 0.038, true), (0.92, 0.46, 0.046, true), (0.08, 0.58, 0.026, false), (0.93, 0.88, 0.030, true), (0.56, 0.04, 0.020, false)],
+            [(0.12, 0.24, 0.063, true), (0.88, 0.34, 0.049, true), (0.07, 0.66, 0.036, false), (0.90, 0.72, 0.056, true), (0.30, 0.10, 0.031, false)],
+            [(0.84, 0.16, 0.063, true), (0.10, 0.42, 0.050, true), (0.88, 0.56, 0.034, false), (0.07, 0.82, 0.048, true), (0.66, 0.06, 0.031, false)],
+            [(0.20, 0.14, 0.053, true), (0.92, 0.46, 0.064, true), (0.08, 0.58, 0.036, false), (0.93, 0.88, 0.042, true), (0.56, 0.04, 0.028, false)],
         ]
         return spots[frame % spots.count].enumerated().map { i, p in
             PetSparkle(x: p.0 * side, y: p.1 * side, vx: 0, vy: 0, age: 0.3, life: 10,
