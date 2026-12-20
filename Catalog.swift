@@ -313,7 +313,7 @@ enum SharedCollection {
 // MARK: - Pet Magic: what flies out of the fur while a cat is petted
 
 /// The shapes a magic's particles can have (drawn by PetSparkle in GlowArt.swift).
-enum MagicShape: String, Codable { case twinkle, speck, star, heart, snowflake, bubble, paw, leaf, rainbow }
+enum MagicShape: String, Codable { case twinkle, speck, star, heart, snowflake, bubble, paw, leaf, rainbow, comet }
 
 /// One magic in the shop. Bought once with treats, it works on every cat, from every series.
 struct Magic: Identifiable, Equatable {
@@ -341,14 +341,16 @@ struct Magic: Identifiable, Equatable {
 
     // Prices are placeholders until Alina sets them.
     static let all: [Magic] = [
-        Magic(id: "sparkle", name: "Sparkle Burst", price: 0, theme: "Glow", shapes: [.twinkle, .twinkle, .speck],
-              colors: [0xFFC94D, 0xF79AD7, 0xB98CFF, 0x7FD9E0]),
+        // the free one: plain, smaller twinkles in soft gold and silver
+        Magic(id: "sparkle", name: "Sparkle Burst", price: 0, theme: "Glow", shapes: [.twinkle, .speck, .speck],
+              colors: [0xF2C14E, 0xE8B04A, 0xB8C4D6], rise: 0.85, size: 0.75),
         Magic(id: "hearts", name: "Heart Puffs", price: 60, theme: "Onesie", shapes: [.heart],
               colors: [0xF58BA8, 0xFF6FA0, 0xF7B6D2, 0xE2557E], rise: 0.8, spin: 0.4, size: 1.15, series: "onesie"),
         Magic(id: "snow", name: "Snowflakes", price: 80, theme: "Winter", shapes: [.snowflake, .snowflake, .speck],
               colors: [0x7FB8E8, 0x9ED0F5, 0xA8C8F0, 0x5FA8E0], rise: 0.55, spin: 0.7, size: 1.15),
-        Magic(id: "stars", name: "Star Shower", price: 120, theme: "Glow", shapes: [.star, .star, .twinkle],
-              colors: [0xFFD36E, 0xFFB84D, 0xC9A7F5, 0xF79AD7], rise: 1.1, spin: 1.2, size: 1.1),
+        // shooting stars: big golden stars racing out with glowing tails
+        Magic(id: "stars", name: "Star Shower", price: 120, theme: "Glow", shapes: [.comet, .comet, .comet, .twinkle],
+              colors: [0xFFD36E, 0xFFB84D, 0xC9A7F5, 0xFF9EC7], rise: 1.35, drift: 1.5, spin: 0, size: 1.3),
         Magic(id: "bubbles", name: "Bubbles", price: 60, theme: "Onesie", shapes: [.bubble],
               colors: [0x6FC3DC, 0xB9A6F0, 0xF7A8C8, 0x8CD9B8], rise: 0.6, drift: 0.8, spin: 0, size: 1.35, series: "onesie"),
         Magic(id: "paws", name: "Paw Prints", price: 80, theme: "Wild", shapes: [.paw],

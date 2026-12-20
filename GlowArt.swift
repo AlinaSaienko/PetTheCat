@@ -436,7 +436,7 @@ struct PetSparkle {
         for s in list {
             let t = s.age / s.life
             let fade = min(1, s.age / 0.08) * (t < 0.6 ? 1 : max(0, (1 - t) / 0.4))
-            let tw = s.shape == .twinkle || s.shape == .speck || s.shape == .star ? 0.7 + 0.3 * sin(s.age * 16 + s.beat) : 1
+            let tw = s.shape == .twinkle || s.shape == .speck || s.shape == .star || s.shape == .comet ? 0.7 + 0.3 * sin(s.age * 16 + s.beat) : 1
             let r = s.size * CGFloat(tw) * CGFloat(1 - 0.3 * t)
             guard fade > 0.01, r > 0.3 else { continue }
             var g = ctx
@@ -447,7 +447,12 @@ struct PetSparkle {
             let glow = r * 1.5
             g.fill(Path(ellipseIn: CGRect(x: -glow, y: -glow, width: glow * 2, height: glow * 2)),
                    with: .radialGradient(Gradient(colors: [c.opacity(0.45), c.opacity(0)]), center: .zero, startRadius: 0, endRadius: glow))
-            if s.shape != .bubble { g.rotate(by: .radians(s.spin * s.age)) }
+            if s.shape == .comet {
+                // a shooting star points the way it flies, its tail trailing behind
+                g.rotate(by: .radians(atan2(Double(s.vy), Double(s.vx))))
+            } else if s.shape != .bubble {
+                g.rotate(by: .radians(s.spin * s.age))
+            }
             drawShape(s.shape, r: r, color: c, in: g)
         }
     }
@@ -512,6 +517,25 @@ struct PetSparkle {
             for (x, y) in [(-0.62, -0.3), (-0.22, -0.68), (0.22, -0.68), (0.62, -0.3)] as [(CGFloat, CGFloat)] {
                 g.fill(Path(ellipseIn: CGRect(x: x * r - r * 0.19, y: y * r - r * 0.24, width: r * 0.38, height: r * 0.48)), with: .color(c))
             }
+        case .comet:
+            // tail along −x (draw() turns it to trail behind the flight), star at the head
+            var tail = Path()
+            tail.move(to: CGPoint(x: 0, y: -r * 0.42))
+            tail.addQuadCurve(to: CGPoint(x: -r * 4, y: 0), control: CGPoint(x: -r * 1.6, y: -r * 0.3))
+            tail.addQuadCurve(to: CGPoint(x: 0, y: r * 0.42), control: CGPoint(x: -r * 1.6, y: r * 0.3))
+            tail.closeSubpath()
+            g.fill(tail, with: .linearGradient(Gradient(colors: [c.opacity(0.85), c.opacity(0)]),
+                                               startPoint: .zero, endPoint: CGPoint(x: -r * 4, y: 0)))
+            var star = Path()
+            for k in 0..<10 {
+                let a = Double(k) * .pi / 5
+                let rr = k % 2 == 0 ? r : r * 0.45
+                let pt = CGPoint(x: CGFloat(cos(a)) * rr, y: CGFloat(sin(a)) * rr)
+                if k == 0 { star.move(to: pt) } else { star.addLine(to: pt) }
+            }
+            star.closeSubpath()
+            g.fill(star, with: .color(c))
+            g.fill(circle(0, 0, r * 0.2), with: .color(.white))
         case .rainbow:
             // a small rainbow: four bands over a little cloud at each foot
             let bands: [UInt32] = [0xFF6F91, 0xFFC94D, 0x5ED38F, 0x5FA8F0]
@@ -551,8 +575,15 @@ struct MagicIcon: View {
         Canvas { ctx, size in
             let s = min(size.width, size.height)
             var g = ctx
-            g.translateBy(x: s * 0.42, y: s * 0.44)
-            PetSparkle.drawShape(magic.shapes[0], r: s * 0.36, color: Color(hex: magic.colors[0]), in: g)
+            if magic.shapes[0] == .comet {
+                // a shooting star flying up and to the right, its tail down to the left
+                g.translateBy(x: s * 0.7, y: s * 0.32)
+                g.rotate(by: .degrees(-35))
+                PetSparkle.drawShape(.comet, r: s * 0.2, color: Color(hex: magic.colors[0]), in: g)
+            } else {
+                g.translateBy(x: s * 0.42, y: s * 0.44)
+                PetSparkle.drawShape(magic.shapes[0], r: s * 0.36, color: Color(hex: magic.colors[0]), in: g)
+            }
             var h = ctx
             h.translateBy(x: s * 0.8, y: s * 0.78)
             PetSparkle.drawShape(magic.shapes.last ?? magic.shapes[0], r: s * 0.17,
