@@ -512,6 +512,22 @@ struct PetSparkle {
             for (x, y) in [(-0.62, -0.3), (-0.22, -0.68), (0.22, -0.68), (0.62, -0.3)] as [(CGFloat, CGFloat)] {
                 g.fill(Path(ellipseIn: CGRect(x: x * r - r * 0.19, y: y * r - r * 0.24, width: r * 0.38, height: r * 0.48)), with: .color(c))
             }
+        case .rainbow:
+            // a small rainbow: four bands over a little cloud at each foot
+            let bands: [UInt32] = [0xFF6F91, 0xFFC94D, 0x5ED38F, 0x5FA8F0]
+            let w = r * 0.2
+            for (k, band) in bands.enumerated() {
+                let rr = r - CGFloat(k) * w - w / 2
+                var arc = Path()
+                arc.addArc(center: CGPoint(x: 0, y: r * 0.35), radius: rr, startAngle: .degrees(180), endAngle: .degrees(360), clockwise: false)
+                g.stroke(arc, with: .color(Color(hex: band)), lineWidth: w * 1.05)
+            }
+            for sx in [CGFloat(-1), 1] {
+                let cx = sx * (r - w * 2)
+                g.fill(circle(cx - r * 0.16, r * 0.42, r * 0.2), with: .color(.white))
+                g.fill(circle(cx + r * 0.14, r * 0.4, r * 0.24), with: .color(.white))
+                g.fill(circle(cx, r * 0.28, r * 0.22), with: .color(.white))
+            }
         case .leaf:
             var p = Path()
             p.move(to: CGPoint(x: 0, y: -r))

@@ -313,7 +313,7 @@ enum SharedCollection {
 // MARK: - Pet Magic: what flies out of the fur while a cat is petted
 
 /// The shapes a magic's particles can have (drawn by PetSparkle in GlowArt.swift).
-enum MagicShape: String, Codable { case twinkle, speck, star, heart, snowflake, bubble, paw, leaf }
+enum MagicShape: String, Codable { case twinkle, speck, star, heart, snowflake, bubble, paw, leaf, rainbow }
 
 /// One magic in the shop. Bought once with treats, it works on every cat, from every series.
 struct Magic: Identifiable, Equatable {
@@ -353,8 +353,9 @@ struct Magic: Identifiable, Equatable {
               colors: [0xB5562A, 0xE98A3A, 0x8A5A3B, 0xD9A21B], rise: 0.7, spin: 0.3, size: 1.15),
         Magic(id: "leaves", name: "Jungle Leaves", price: 80, theme: "Wild", shapes: [.leaf],
               colors: [0x5BAF5B, 0x8CCB5E, 0x3E8E4F, 0xC9B43A], rise: 0.75, drift: 1.2, spin: 1.6, size: 1.2),
-        Magic(id: "rainbow", name: "Rainbow Trail", price: 250, theme: "Glow", rare: true, shapes: [.speck, .twinkle],
-              colors: [0xFF6B6B, 0xFFA94D, 0xFFD43B, 0x69DB7C, 0x4DABF7, 0x9775FA], rise: 0.35, drift: 0.35, size: 1.1, cycle: true),
+        // little rainbow arcs with sparkles in every rainbow colour (the arcs paint their own bands)
+        Magic(id: "rainbow", name: "Rainbow Trail", price: 250, theme: "Glow", rare: true, shapes: [.rainbow, .rainbow, .twinkle, .twinkle, .twinkle],
+              colors: [0xFF6F91, 0xFFA94D, 0xFFCC33, 0x5ED38F, 0x4DABF7, 0x9775FA], rise: 0.8, spin: 0.25, size: 1.35, cycle: true),
     ]
 
     static func by(_ id: String) -> Magic? { all.first { $0.id == id } }
