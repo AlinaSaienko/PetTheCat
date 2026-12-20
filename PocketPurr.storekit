@@ -31,6 +31,51 @@
       "productID" : "com.alinasaienko.PetTheCat.cubsbox",
       "referenceName" : "Cubs box",
       "type" : "Consumable"
+    },
+    {
+      "displayPrice" : "0.99",
+      "familyShareable" : false,
+      "internalID" : "6756000110",
+      "localizations" : [
+        {
+          "description" : "120 treats for Pet Magic",
+          "displayName" : "120 treats",
+          "locale" : "en_US"
+        }
+      ],
+      "productID" : "com.alinasaienko.PetTheCat.treats120",
+      "referenceName" : "120 treats",
+      "type" : "Consumable"
+    },
+    {
+      "displayPrice" : "4.99",
+      "familyShareable" : false,
+      "internalID" : "6756000111",
+      "localizations" : [
+        {
+          "description" : "650 treats for Pet Magic",
+          "displayName" : "650 treats",
+          "locale" : "en_US"
+        }
+      ],
+      "productID" : "com.alinasaienko.PetTheCat.treats650",
+      "referenceName" : "650 treats",
+      "type" : "Consumable"
+    },
+    {
+      "displayPrice" : "9.99",
+      "familyShareable" : false,
+      "internalID" : "6756000112",
+      "localizations" : [
+        {
+          "description" : "1400 treats for Pet Magic",
+          "displayName" : "1400 treats",
+          "locale" : "en_US"
+        }
+      ],
+      "productID" : "com.alinasaienko.PetTheCat.treats1400",
+      "referenceName" : "1400 treats",
+      "type" : "Consumable"
     }
   ],
   "settings" : {

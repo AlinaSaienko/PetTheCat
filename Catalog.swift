@@ -228,6 +228,8 @@ struct CollectionData: Codable, Equatable {
     /// cat id → [copy the player picked on its looks screen, how many they had then].
     /// A cat shows its newest copy's look unless the player picked another one since that copy came.
     var copyPick: [String: [Int]]?
+    /// Pet Magic and treats (1.3). Optional so older saved data still loads; merged key by key (see MagicData).
+    var magic: MagicData?
 
     /// which copy's look a cat shows right now (1 = the original)
     func currentCopy(_ id: String) -> Int {
@@ -304,5 +306,140 @@ enum SharedCollection {
     static func load() -> CollectionData? {
         guard let url = fileURL, let data = try? Data(contentsOf: url) else { return nil }
         return try? JSONDecoder().decode(CollectionData.self, from: data)
+    }
+}
+
+
+// MARK: - Pet Magic: what flies out of the fur while a cat is petted
+
+/// The shapes a magic's particles can have (drawn by PetSparkle in GlowArt.swift).
+enum MagicShape: String, Codable { case twinkle, speck, star, heart, snowflake, bubble, paw, leaf }
+
+/// One magic in the shop. Bought once with treats, it works on every cat, from every series.
+struct Magic: Identifiable, Equatable {
+    let id: String
+    let name: String
+    /// in treats; 0 = everyone has it
+    let price: Int
+    /// shop filter: "Glow", "Wild", "Onesie", "Winter"
+    let theme: String
+    var rare = false
+    /// each particle takes one of these at random
+    let shapes: [MagicShape]
+    let colors: [UInt32]
+    /// how it moves, 1 = like the Glow sparkles: upward speed, sideways spread, spin, size
+    var rise: CGFloat = 1
+    var drift: CGFloat = 1
+    var spin: Double = 1
+    var size: CGFloat = 1
+    /// colours in turn instead of at random (Rainbow Trail)
+    var cycle = false
+
+    static let themes = ["Glow", "Wild", "Onesie", "Winter"]
+
+    // Prices are placeholders until Alina sets them.
+    static let all: [Magic] = [
+        Magic(id: "sparkle", name: "Sparkle Burst", price: 0, theme: "Glow", shapes: [.twinkle, .twinkle, .speck],
+              colors: [0xFFC94D, 0xF79AD7, 0xB98CFF, 0x7FD9E0]),
+        Magic(id: "hearts", name: "Heart Puffs", price: 60, theme: "Onesie", shapes: [.heart],
+              colors: [0xF58BA8, 0xFF6FA0, 0xF7B6D2, 0xE2557E], rise: 0.8, spin: 0.4, size: 1.15),
+        Magic(id: "snow", name: "Snowflakes", price: 80, theme: "Winter", shapes: [.snowflake, .snowflake, .speck],
+              colors: [0x7FB8E8, 0x9ED0F5, 0xA8C8F0, 0x5FA8E0], rise: 0.55, spin: 0.7, size: 1.15),
+        Magic(id: "stars", name: "Star Shower", price: 120, theme: "Glow", shapes: [.star, .star, .twinkle],
+              colors: [0xFFD36E, 0xFFB84D, 0xC9A7F5, 0xF79AD7], rise: 1.1, spin: 1.2, size: 1.1),
+        Magic(id: "bubbles", name: "Bubbles", price: 60, theme: "Onesie", shapes: [.bubble],
+              colors: [0x6FC3DC, 0xB9A6F0, 0xF7A8C8, 0x8CD9B8], rise: 0.6, drift: 0.8, spin: 0, size: 1.35),
+        Magic(id: "paws", name: "Paw Prints", price: 80, theme: "Wild", shapes: [.paw],
+              colors: [0xB5562A, 0xE98A3A, 0x8A5A3B, 0xD9A21B], rise: 0.7, spin: 0.3, size: 1.15),
+        Magic(id: "leaves", name: "Jungle Leaves", price: 80, theme: "Wild", shapes: [.leaf],
+              colors: [0x5BAF5B, 0x8CCB5E, 0x3E8E4F, 0xC9B43A], rise: 0.75, drift: 1.2, spin: 1.6, size: 1.2),
+        Magic(id: "rainbow", name: "Rainbow Trail", price: 250, theme: "Glow", rare: true, shapes: [.speck, .twinkle],
+              colors: [0xFF6B6B, 0xFFA94D, 0xFFD43B, 0x69DB7C, 0x4DABF7, 0x9775FA], rise: 0.35, drift: 0.35, size: 1.1, cycle: true),
+    ]
+
+    static func by(_ id: String) -> Magic? { all.first { $0.id == id } }
+
+    /// A Glow Fluff cat's own sparkles, in its own colours (what it shows with no magic picked)
+    static func glow(_ colors: [UInt32]) -> Magic {
+        Magic(id: "glow", name: "Own glow", price: 0, theme: "Glow", shapes: [.twinkle, .twinkle, .speck], colors: colors)
+    }
+}
+
+/// Treats and magic, saved with the collection. Every field only grows or carries a time stamp,
+/// so two devices merge without losing or doubling anything (see merged(with:)).
+struct MagicData: Codable, Equatable {
+    /// treats earned, by where they came from: "day:2026-12-20" (daily visit), "pass:…" (Glow Pass bonus),
+    /// "pet:2026-12-20" (purring minutes that day), "pack:<transaction id>" (bought). Boxes and new cats
+    /// are counted from the collection itself (see CollectionData.treats).
+    var earned: [String: Int] = [:]
+    /// magic bought
+    var owned: [String] = []
+    /// cat id → the magic it wears ("none" = nothing). A cat missing here shows its default:
+    /// its own glow for Glow Fluff, nothing for the rest.
+    var worn: [String: String] = [:]
+    /// when each cat's magic was picked (seconds since 1970), so the newer pick wins between devices
+    var wornAt: [String: Double] = [:]
+
+    func merged(with r: MagicData) -> MagicData {
+        var d = self
+        for (k, v) in r.earned { d.earned[k] = max(d.earned[k] ?? 0, v) }
+        d.owned = Array(Set(d.owned).union(r.owned)).sorted()
+        for (k, v) in r.worn where (r.wornAt[k] ?? 0) > (d.wornAt[k] ?? 0) {
+            d.worn[k] = v
+            d.wornAt[k] = r.wornAt[k]
+        }
+        return d
+    }
+}
+
+/// Treat amounts (placeholders until Alina sets them).
+enum Treats {
+    static let perBox = 5
+    static let perNewCat = 20
+    static let petCapPerDay = 30
+    static let passPerDay = 20
+    /// daily visit: day 1 … 7 of a streak, then it starts again
+    static let streak = [10, 10, 15, 15, 20, 20, 50]
+    /// in-app purchase packs: product id → treats
+    static let packs: [(id: String, amount: Int)] = [
+        ("com.alinasaienko.PetTheCat.treats120", 120),
+        ("com.alinasaienko.PetTheCat.treats650", 650),
+        ("com.alinasaienko.PetTheCat.treats1400", 1400),
+    ]
+}
+
+extension CollectionData {
+    var magicData: MagicData { magic ?? MagicData() }
+
+    /// Treats to spend: every box opened, every boxed cat found, everything in `earned`, minus magic bought.
+    var treats: Int {
+        let found = Catalog.boxed.flatMap(\.designs).filter { (owned[$0] ?? 0) > 0 }.count
+        let earned = magicData.earned.values.reduce(0, +)
+        let spent = magicData.owned.compactMap(Magic.by).reduce(0) { $0 + $1.price }
+        return max(0, opened * Treats.perBox + found * Treats.perNewCat + earned - spent)
+    }
+
+    func ownsMagic(_ m: Magic) -> Bool { m.price == 0 || magicData.owned.contains(m.id) }
+
+    /// The daily visit on `today`: which day of the 7-day streak it is (1…7) and whether it was collected.
+    /// Missing a day starts the streak again at day 1.
+    func dailyVisit(today: String, calendar: Calendar = .current) -> (day: Int, collected: Bool) {
+        let days = Set(magicData.earned.keys.filter { $0.hasPrefix("day:") }.map { String($0.dropFirst(4)) })
+        func shift(_ key: String, _ n: Int) -> String? {
+            let p = key.split(separator: "-").compactMap { Int($0) }
+            guard p.count == 3, let d = calendar.date(from: DateComponents(year: p[0], month: p[1], day: p[2])),
+                  let e = calendar.date(byAdding: .day, value: n, to: d) else { return nil }
+            let c = calendar.dateComponents([.year, .month, .day], from: e)
+            return String(format: "%04d-%02d-%02d", c.year ?? 0, c.month ?? 0, c.day ?? 0)
+        }
+        // how many days in a row were collected, ending on `from`
+        func run(from: String) -> Int {
+            var n = 0, k: String? = from
+            while let key = k, days.contains(key), n < 400 { n += 1; k = shift(key, -1) }
+            return n
+        }
+        if days.contains(today) { return ((run(from: today) - 1) % 7 + 1, true) }
+        let before = shift(today, -1).map(run(from:)) ?? 0
+        return (before % 7 + 1, false)
     }
 }

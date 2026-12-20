@@ -38,6 +38,14 @@ struct ContentView: View {
     /// seconds until the next purr burst of sparkles
     @State private var sparkleBurst: Double = 0
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// Rainbow Trail takes its colours in turn
+    @State private var sparkleCount = 0
+    /// seconds of purring since the last treat (a treat per purring minute)
+    @State private var purrSeconds: Double = 0
+    @State private var showMagic = false
+    @State private var showMagicShop = false
+    /// the shop opens on the Treats page (from the daily visit dot)
+    @State private var magicShopTreats = false
 
     // Phase 2 screens
     @State private var showPopup = false
@@ -60,12 +68,14 @@ struct ContentView: View {
     private let ink = Color(red: 0.28, green: 0.20, blue: 0.17)
 
     private var breed: Breed { store.selectedBreed }
+    /// what flies out of this cat while petted (Pet Magic, or a Glow Fluff cat's own sparkles)
+    private var magic: Magic? { store.activeMagic(for: breed) }
 
     /// the cat as it looks right now (drawing + hit-testing live in CatArt.swift)
     private var art: CatArt {
         CatArt(breed: breed, intensity: intensity, irritation: irritation, squish: squish, lean: lean,
                touching: touching, zone: zone, phase: phase, tailPhase: tailPhase, clock: clock, meow: meowTimer > 0, words: words,
-               onDark: colorScheme == .dark)
+               onDark: colorScheme == .dark, quietJoy: magic != nil)
     }
 
     private var label: String {
@@ -200,6 +210,11 @@ struct ContentView: View {
                            onShop: {
                                showCollection = false
                                DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) { showShop = true }
+                           },
+                           onMagic: {
+                               showCollection = false
+                               magicShopTreats = false
+                               DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) { showMagicShop = true }
                            })
         }
         .fullScreenCover(isPresented: $showShop, onDismiss: { shopStart = nil }) {
@@ -216,6 +231,17 @@ struct ContentView: View {
                      startWithPass: shopStart?.pass ?? false)
         }
         .sheet(isPresented: $showOdds) { OddsSheet(store: store, series: boxSeries) }
+        .sheet(isPresented: $showMagic) {
+            MagicPickerSheet(store: store, cat: breed,
+                             onShop: {
+                                 showMagic = false
+                                 magicShopTreats = false
+                                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) { showMagicShop = true }
+                             })
+        }
+        .fullScreenCover(isPresented: $showMagicShop) {
+            MagicShopView(store: store, cat: breed, startOnTreats: magicShopTreats, onClose: { showMagicShop = false })
+        }
         .sheet(isPresented: $showLooksPreview) { LooksPreview(url: looksQuery) }
     }
 
@@ -248,6 +274,7 @@ struct ContentView: View {
             VStack(spacing: 12) {
                 giftButton
                 shopButton
+                magicButton
             }
         }
         .padding(.horizontal, 18)
@@ -282,6 +309,27 @@ struct ContentView: View {
                 }
         }
         .accessibilityLabel(store.totalUnopened > 0 ? "Surprise boxes: \(store.totalUnopened) unopened" : "Surprise boxes: none right now")
+    }
+
+    /// Pet Magic: what flies out of this cat while petted. A dot while today's daily treats wait.
+    private var magicButton: some View {
+        Button { showMagic = true } label: {
+            Image(systemName: "wand.and.stars")
+                .font(.system(size: 20, weight: .semibold))
+                .foregroundColor(Palette.giftIcon)
+                .frame(width: 48, height: 48)
+                .background(Circle().fill(Palette.chip))
+                .overlay(alignment: .topTrailing) {
+                    if !store.dailyVisit().collected {
+                        Circle()
+                            .fill(Color(hex: 0xF29A6B))
+                            .frame(width: 12, height: 12)
+                            .overlay(Circle().stroke(Palette.cream, lineWidth: 2))
+                            .offset(x: 1, y: -1)
+                    }
+                }
+        }
+        .accessibilityLabel("Pet Magic" + (store.dailyVisit().collected ? "" : ", daily treats waiting"))
     }
 
     /// Box shop (Glow Fluff). A sparkle dot until it has been opened once.
@@ -470,6 +518,7 @@ struct ContentView: View {
     /// a pop-up, panel or screen is over the cat
     private var covered: Bool {
         showPopup || opening || showCollection || showShop || showOdds || themeOpen || introSeries != nil
+            || showMagic || showMagicShop
     }
 
     /// Stops every sound at once (purr, bells, meows) and lets the cat settle, e.g. when another cat
@@ -529,6 +578,12 @@ struct ContentView: View {
 
         updateSparkles(level: level)
 
+        // Treats: one for every minute the cat purrs (up to a daily cap, see CollectionStore.addPetMinute)
+        if touching && level > 0.3 {
+            purrSeconds += 1.0 / 60.0
+            if purrSeconds >= 60 { purrSeconds -= 60; store.addPetMinute() }
+        }
+
         // Midnight Star: a soft bell chime layered on the purr
         chimeTimer -= 1.0 / 60.0
         if breed.id == "midnight", level > 0.5, chimeTimer <= 0 {
@@ -539,12 +594,12 @@ struct ContentView: View {
 
     /// Glow Fluff: a sparkle for every bit the finger travels (more strokes, more sparkles)
     private func trailSparkles(at p: CGPoint, moved: CGFloat, zone z: Zone) {
-        guard let colors = breed.glow?.petSparkles, !colors.isEmpty, !z.disliked, irritation < 0.5 else { return }
+        guard let m = magic, !z.disliked, irritation < 0.5 else { return }
         let spacing: CGFloat = reduceMotion ? 40 : 14
         sparkleTrail += moved
         while sparkleTrail >= spacing {
             sparkleTrail -= spacing
-            if sparkles.count < PetSparkle.cap { sparkles.append(.make(at: p, colors: colors)) }
+            if sparkles.count < PetSparkle.cap { sparkles.append(.make(at: p, magic: m, index: sparkleCount)); sparkleCount += 1 }
         }
     }
 
@@ -557,9 +612,10 @@ struct ContentView: View {
         }
         sparkleBurst -= dt
         guard !reduceMotion, touching, level > 0.55, sparkleBurst <= 0,
-              let colors = breed.glow?.petSparkles, !colors.isEmpty, let p = lastPoint else { return }
+              let m = magic, let p = lastPoint else { return }
         for _ in 0..<7 where sparkles.count < PetSparkle.cap {
-            sparkles.append(.make(at: p, colors: colors, burst: true))
+            sparkles.append(.make(at: p, magic: m, burst: true, index: sparkleCount))
+            sparkleCount += 1
         }
         sparkleBurst = 0.7
     }
@@ -591,8 +647,8 @@ struct ContentView: View {
                 addWord(["😾", "🙀", "😾"].randomElement()!, angry: true)
             }
             wordTimer = 0.75
-        } else if breed.glow?.petSparkles.isEmpty == false {
-            // Glow Fluff: sparkles instead of happy words and emoji
+        } else if magic != nil {
+            // Pet Magic (and Glow Fluff's own sparkles) instead of happy words and emoji
         } else if intensity > 0.2 && (touching || intensity > 0.5) {
             let special = Catalog.specialWords(breed.id)
             let r = Double.random(in: 0...1)

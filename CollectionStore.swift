@@ -318,6 +318,100 @@ final class CollectionStore: ObservableObject {
         return d.playerID!
     }
 
+    // MARK: Pet Magic and treats
+
+    var treats: Int { data.treats }
+    var magicData: MagicData { data.magicData }
+    func ownsMagic(_ m: Magic) -> Bool { data.ownsMagic(m) }
+    var ownedMagic: [Magic] { Magic.all.filter(ownsMagic) }
+
+    /// What flies out of this cat while it is petted: the magic it wears, else (Glow Fluff) its own glow, else nothing.
+    func activeMagic(for b: Breed) -> Magic? {
+        switch magicData.worn[b.id] {
+        case "none"?: return nil
+        case let id?: if let m = Magic.by(id), ownsMagic(m) { return m }
+        case nil: break
+        }
+        if let c = b.glow?.petSparkles, !c.isEmpty { return .glow(c) }
+        return nil
+    }
+
+    /// the magic this cat wears, picked by the player (nil = its default)
+    func wornMagicID(_ id: String) -> String? { magicData.worn[id] }
+
+    /// Puts a magic on a cat ("none" for nothing). `cats` nil = just this one cat.
+    func wear(_ magicID: String, on ids: [String]) {
+        if let m = Magic.by(magicID), !ownsMagic(m) { return }
+        var d = data
+        var m = d.magicData
+        let now = Date().timeIntervalSince1970
+        for id in ids { m.worn[id] = magicID; m.wornAt[id] = now }
+        d.magic = m
+        update(d)
+    }
+
+    /// every cat the player has (classic and boxed), by id
+    var ownedCatIDs: [String] { ownedBreeds.map(\.id) }
+
+    /// Buys a magic with treats. False when there aren't enough.
+    @discardableResult
+    func buy(_ magic: Magic) -> Bool {
+        guard !ownsMagic(magic), treats >= magic.price else { return false }
+        var d = data
+        var m = d.magicData
+        m.owned = Array(Set(m.owned + [magic.id])).sorted()
+        d.magic = m
+        update(d)
+        return true
+    }
+
+    func dailyVisit(now: Date = Date()) -> (day: Int, collected: Bool) {
+        data.dailyVisit(today: schedule.dayKey(now))
+    }
+
+    /// Collects today's daily visit treats (plus the Glow Pass bonus while a pass runs). Returns how many.
+    @discardableResult
+    func collectDaily(passActive: Bool, now: Date = Date()) -> Int {
+        let today = schedule.dayKey(now)
+        let visit = data.dailyVisit(today: today)
+        guard !visit.collected else { return 0 }
+        let amount = Treats.streak[visit.day - 1]
+        var d = data
+        var m = d.magicData
+        m.earned["day:" + today] = amount
+        if passActive { m.earned["pass:" + today] = Treats.passPerDay }
+        d.magic = m
+        update(d)
+        return amount + (passActive ? Treats.passPerDay : 0)
+    }
+
+    /// One more minute of purring: a treat, up to the daily cap.
+    func addPetMinute(now: Date = Date()) {
+        let key = "pet:" + schedule.dayKey(now)
+        let have = magicData.earned[key] ?? 0
+        guard have < Treats.petCapPerDay else { return }
+        var d = data
+        var m = d.magicData
+        m.earned[key] = have + 1
+        d.magic = m
+        update(d)
+    }
+
+    var petTreatsToday: Int { magicData.earned["pet:" + schedule.dayKey(Date())] ?? 0 }
+
+    /// A bought treat pack, added once however often StoreKit reports it.
+    @discardableResult
+    func addTreatPack(transactionID: String, amount: Int) -> Bool {
+        let key = "pack:" + transactionID
+        guard magicData.earned[key] == nil else { return false }
+        var d = data
+        var m = d.magicData
+        m.earned[key] = amount
+        d.magic = m
+        update(d)
+        return true
+    }
+
     // MARK: Selection
 
     /// Picks which copy's look a cat shows; it keeps that look until another copy of it comes.
@@ -430,6 +524,7 @@ final class CollectionStore: ObservableObject {
             d.copyPick = m
         }
         if d.playerID == nil { d.playerID = remote.playerID }
+        if let r = remote.magic { d.magic = d.magicData.merged(with: r) }
         update(d)
     }
 }

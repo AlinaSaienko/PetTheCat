@@ -59,7 +59,9 @@ final class Shop: ObservableObject {
         }
     }
 
-    private static var allIDs: [String] { Catalog.paid.compactMap(\.paid).flatMap { [$0.boxID, $0.passID] } }
+    private static var boxIDs: [String] { Catalog.paid.compactMap(\.paid).flatMap { [$0.boxID, $0.passID] } }
+    /// boxes and passes, plus the Pet Magic treat packs (consumables, see Treats.packs)
+    private static var allIDs: [String] { boxIDs + Treats.packs.map(\.id) }
 
     func box(_ s: Series) -> Product? { s.paid.flatMap { productsByID[$0.boxID] } }
     func pass(_ s: Series) -> Product? { s.paid.flatMap { productsByID[$0.passID] } }
@@ -89,7 +91,7 @@ final class Shop: ObservableObject {
                 var map = productsByID
                 for p in list { map[p.id] = p }
                 productsByID = map
-                loaded = Self.allIDs.allSatisfy { map[$0] != nil }
+                loaded = Self.boxIDs.allSatisfy { map[$0] != nil } && Self.allIDs.allSatisfy { map[$0] != nil }
             }
             products = productsByID.isEmpty ? .unavailable : .ready
             for await result in StoreKit.Transaction.unfinished { await handle(result) }
@@ -99,6 +101,34 @@ final class Shop: ObservableObject {
     }
 
     // MARK: Buying
+
+    /// a treat pack's product, once the App Store has returned it
+    func treatPack(_ id: String) -> Product? { productsByID[id] }
+
+    /// Buys a treat pack. The treats are added in handle(_:) once StoreKit confirms the purchase.
+    func buyTreats(_ id: String) async -> Bool {
+        guard let product = productsByID[id] else {
+            notice = "Treat packs aren't on sale yet: the App Store didn't return them. Either they aren't set up in App Store Connect yet, the phone is offline, or (in Xcode) the scheme isn't using PocketPurr.storekit."
+            loaded = false
+            Task { await refresh() }
+            return false
+        }
+        busy = true
+        defer { busy = false }
+        var options: Set<Product.PurchaseOption> = []
+        if let token = UUID(uuidString: store.playerID) { options.insert(.appAccountToken(token)) }
+        do {
+            switch try await product.purchase(options: options) {
+            case .success(let result): return await handle(result)
+            case .pending: notice = "Waiting for approval. Your treats arrive as soon as the purchase goes through."
+            case .userCancelled: break
+            @unknown default: break
+            }
+        } catch {
+            notice = "The purchase didn't go through. You weren't charged."
+        }
+        return false
+    }
 
     func buyBox(_ s: Series) async -> Bool { await buy(box(s), s) }
     func buyPass(_ s: Series) async -> Bool { await buy(pass(s), s) }
@@ -160,6 +190,10 @@ final class Shop: ObservableObject {
         if let s = Catalog.paid.first(where: { $0.paid?.boxID == t.productID }) {
             if t.revocationDate == nil {
                 added = store.addBoughtBox(transactionID: String(t.id), series: s)
+            }
+        } else if let pack = Treats.packs.first(where: { $0.id == t.productID }) {
+            if t.revocationDate == nil {
+                added = store.addTreatPack(transactionID: String(t.id), amount: pack.amount)
             }
         } else if Catalog.paid.contains(where: { $0.paid?.passID == t.productID }) {
             await refreshPass()

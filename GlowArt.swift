@@ -363,9 +363,10 @@ enum TailBend {
 }
 
 
-// MARK: - Sparkles while petting (Glow Fluff)
+// MARK: - Sparkles and Pet Magic while petting
 
-/// A sparkle that flies out from under the finger while a Glow Fluff cat is petted.
+/// One particle that flies out from under the finger while a cat is petted: a Glow Fluff cat's own
+/// sparkles, or the Pet Magic it wears (hearts, snowflakes, paw prints …, see Magic in Catalog.swift).
 /// Positions are in screen points; ContentView moves them, PetSparkle.draw paints them over the cat.
 struct PetSparkle {
     var x: CGFloat, y: CGFloat
@@ -379,64 +380,169 @@ struct PetSparkle {
     var spin: Double
     /// twinkle beat offset
     var beat: Double
-    /// a four-point star, or else a round speck of glitter
-    var star: Bool
+    var shape: MagicShape
 
     /// at most this many on screen, so the cat stays smooth
     static let cap = 80
 
-    /// A new sparkle at the finger, flying up and out.
-    static func make(at p: CGPoint, colors: [UInt32], burst: Bool = false) -> PetSparkle {
+    /// A new particle at the finger, flying up and out. `index` steps through the colours for Rainbow Trail.
+    static func make(at p: CGPoint, magic m: Magic, burst: Bool = false, index: Int = 0) -> PetSparkle {
         let speed: CGFloat = burst ? 1.4 : 1
         // a few big ones among the small, so they read from across the screen
         let big = Double.random(in: 0...1) < 0.3
-        return PetSparkle(x: p.x + .random(in: -28...28), y: p.y + .random(in: -20...20),
-                          vx: .random(in: -170...170) * speed, vy: .random(in: -340 ... -170) * speed,
-                          life: .random(in: 1.6...2.6), size: big ? .random(in: 13...19) : .random(in: 6...11),
-                          color: colors.randomElement() ?? 0xFFFFFF,
-                          spin: .random(in: -3...3), beat: .random(in: 0...6.3),
-                          star: Double.random(in: 0...1) < 0.7)
+        let color = m.cycle ? m.colors[index % max(1, m.colors.count)] : (m.colors.randomElement() ?? 0xFFFFFF)
+        return PetSparkle(x: p.x + .random(in: -28...28) * m.drift, y: p.y + .random(in: -20...20) * m.drift,
+                          vx: .random(in: -170...170) * speed * m.drift, vy: .random(in: -340 ... -170) * speed * m.rise,
+                          life: .random(in: 1.6...2.6), size: (big ? .random(in: 13...19) : .random(in: 6...11)) * m.size,
+                          color: color, spin: .random(in: -3...3) * m.spin, beat: .random(in: 0...6.3),
+                          shape: m.shapes.randomElement() ?? .twinkle)
     }
 
-    /// One frame: drift up and out, slowing down, then fall a little.
+    /// One frame: drift up and out, slowing down. Bubbles sway as they rise.
     mutating func step(_ dt: Double) {
         age += dt
         let t = CGFloat(dt)
         x += vx * t
         y += vy * t
-        // slow down gently but keep rising, so they float up into the background
+        if shape == .bubble { x += CGFloat(sin(age * 3 + beat)) * 18 * t }
         vx *= 1 - 1.1 * t
         vy = vy * (1 - 0.9 * t) + 25 * t
     }
 
+    /// A looping show of a magic for previews (shop, picker), worked out from the time alone.
+    static func preview(_ m: Magic, time: Double, in size: CGSize, count: Int = 16) -> [PetSparkle] {
+        func rnd(_ i: Int, _ k: Int) -> Double {
+            let v = sin(Double(i * 7919 + k * 104729) * 12.9898) * 43758.5453
+            return v - v.rounded(.down)
+        }
+        let life = 2.2
+        return (0..<count).map { i in
+            let age = (time + Double(i) / Double(count) * life).truncatingRemainder(dividingBy: life)
+            let start = CGPoint(x: size.width * (0.3 + 0.4 * rnd(i, 1)), y: size.height * (0.62 + 0.12 * rnd(i, 2)))
+            var s = PetSparkle(x: start.x, y: start.y,
+                               vx: CGFloat(rnd(i, 3) * 2 - 1) * 110 * m.drift, vy: -CGFloat(110 + 120 * rnd(i, 4)) * m.rise,
+                               life: life, size: CGFloat(rnd(i, 5) < 0.3 ? 12 + 5 * rnd(i, 6) : 6 + 4 * rnd(i, 6)) * m.size,
+                               color: m.cycle ? m.colors[i % m.colors.count] : m.colors[Int(rnd(i, 7) * Double(m.colors.count)) % m.colors.count],
+                               spin: (rnd(i, 8) * 6 - 3) * m.spin, beat: rnd(i, 9) * 6.3,
+                               shape: m.shapes[Int(rnd(i, 10) * Double(m.shapes.count)) % m.shapes.count])
+            // move it along to its age in fixed steps (cheap: a few dozen per particle)
+            var t = 0.0
+            while t + 1.0 / 30 <= age { s.step(1.0 / 30); t += 1.0 / 30 }
+            return s
+        }
+    }
+
     static func draw(_ list: [PetSparkle], in ctx: GraphicsContext) {
-        guard !list.isEmpty else { return }
-        func look(_ s: PetSparkle) -> (fade: Double, r: CGFloat) {
+        for s in list {
             let t = s.age / s.life
             let fade = min(1, s.age / 0.08) * (t < 0.6 ? 1 : max(0, (1 - t) / 0.4))
-            let tw = 0.7 + 0.3 * sin(s.age * 16 + s.beat)
-            return (fade, s.size * CGFloat(tw) * CGFloat(1 - 0.3 * t))
-        }
-        for s in list {
-            let (fade, r) = look(s)
+            let tw = s.shape == .twinkle || s.shape == .speck || s.shape == .star ? 0.7 + 0.3 * sin(s.age * 16 + s.beat) : 1
+            let r = s.size * CGFloat(tw) * CGFloat(1 - 0.3 * t)
+            guard fade > 0.01, r > 0.3 else { continue }
             var g = ctx
             g.opacity = fade
             g.translateBy(x: s.x, y: s.y)
-            // a soft coloured glow behind it: a radial gradient, not a blur, which made the
-            // annoyed face lag on Glow Fluff (a full-screen blur pass every frame)
+            let c = Color(hex: s.color)
+            // a soft coloured glow behind it: a radial gradient, not a blur (a full-screen blur every frame lagged)
             let glow = r * 1.5
             g.fill(Path(ellipseIn: CGRect(x: -glow, y: -glow, width: glow * 2, height: glow * 2)),
-                   with: .radialGradient(Gradient(colors: [Color(hex: s.color).opacity(0.5), Color(hex: s.color).opacity(0)]),
-                                         center: .zero, startRadius: 0, endRadius: glow))
-            if s.star {
-                g.rotate(by: .radians(s.spin * s.age))
-                g.fill(ArtRender.sparkle(.zero, r), with: .color(Color(hex: s.color)))
-                g.fill(ArtRender.sparkle(.zero, r * 0.45), with: .color(.white))
-            } else {
-                let d = r * 0.7
-                g.fill(Path(ellipseIn: CGRect(x: -d / 2, y: -d / 2, width: d, height: d)), with: .color(Color(hex: s.color)))
-                g.fill(Path(ellipseIn: CGRect(x: -d / 5, y: -d / 5, width: d / 2.5, height: d / 2.5)), with: .color(.white))
-            }
+                   with: .radialGradient(Gradient(colors: [c.opacity(0.45), c.opacity(0)]), center: .zero, startRadius: 0, endRadius: glow))
+            if s.shape != .bubble { g.rotate(by: .radians(s.spin * s.age)) }
+            drawShape(s.shape, r: r, color: c, in: g)
         }
+    }
+
+    /// One particle shape of radius `r` around (0, 0).
+    static func drawShape(_ shape: MagicShape, r: CGFloat, color c: Color, in g: GraphicsContext) {
+        func circle(_ x: CGFloat, _ y: CGFloat, _ rr: CGFloat) -> Path {
+            Path(ellipseIn: CGRect(x: x - rr, y: y - rr, width: rr * 2, height: rr * 2))
+        }
+        switch shape {
+        case .twinkle:
+            g.fill(ArtRender.sparkle(.zero, r), with: .color(c))
+            g.fill(ArtRender.sparkle(.zero, r * 0.45), with: .color(.white))
+        case .speck:
+            g.fill(circle(0, 0, r * 0.35), with: .color(c))
+            g.fill(circle(0, 0, r * 0.14), with: .color(.white))
+        case .star:
+            var p = Path()
+            for k in 0..<10 {
+                let a = Double(k) * .pi / 5 - .pi / 2
+                let rr = k % 2 == 0 ? r : r * 0.45
+                let pt = CGPoint(x: CGFloat(cos(a)) * rr, y: CGFloat(sin(a)) * rr)
+                if k == 0 { p.move(to: pt) } else { p.addLine(to: pt) }
+            }
+            p.closeSubpath()
+            g.fill(p, with: .color(c))
+            g.fill(circle(0, 0, r * 0.16), with: .color(.white.opacity(0.9)))
+        case .heart:
+            var p = Path()
+            p.move(to: CGPoint(x: 0, y: r * 0.9))
+            p.addCurve(to: CGPoint(x: -r, y: -r * 0.2), control1: CGPoint(x: -r * 0.2, y: r * 0.55), control2: CGPoint(x: -r, y: r * 0.25))
+            p.addCurve(to: CGPoint(x: 0, y: -r * 0.45), control1: CGPoint(x: -r, y: -r * 0.85), control2: CGPoint(x: -r * 0.15, y: -r * 0.95))
+            p.addCurve(to: CGPoint(x: r, y: -r * 0.2), control1: CGPoint(x: r * 0.15, y: -r * 0.95), control2: CGPoint(x: r, y: -r * 0.85))
+            p.addCurve(to: CGPoint(x: 0, y: r * 0.9), control1: CGPoint(x: r, y: r * 0.25), control2: CGPoint(x: r * 0.2, y: r * 0.55))
+            p.closeSubpath()
+            g.fill(p, with: .color(c))
+            g.fill(circle(-r * 0.45, -r * 0.35, r * 0.15), with: .color(.white.opacity(0.85)))
+        case .snowflake:
+            var p = Path()
+            for k in 0..<3 {
+                let a = Double(k) * .pi / 3
+                let dx = CGFloat(cos(a)) * r, dy = CGFloat(sin(a)) * r
+                p.move(to: CGPoint(x: -dx, y: -dy)); p.addLine(to: CGPoint(x: dx, y: dy))
+                // little branches near both tips
+                for sgn in [CGFloat(1), -1] {
+                    let tip = CGPoint(x: dx * 0.6 * sgn, y: dy * 0.6 * sgn)
+                    for b in [Double.pi / 4, -Double.pi / 4] {
+                        let ba = a + (sgn > 0 ? 0 : .pi) + b
+                        p.move(to: tip); p.addLine(to: CGPoint(x: tip.x + CGFloat(cos(ba)) * r * 0.35, y: tip.y + CGFloat(sin(ba)) * r * 0.35))
+                    }
+                }
+            }
+            g.stroke(p, with: .color(c), style: StrokeStyle(lineWidth: max(1, r * 0.17), lineCap: .round))
+        case .bubble:
+            g.fill(circle(0, 0, r), with: .color(c.opacity(0.18)))
+            g.stroke(circle(0, 0, r), with: .color(c), lineWidth: max(1, r * 0.13))
+            g.fill(circle(-r * 0.38, -r * 0.38, r * 0.2), with: .color(.white.opacity(0.9)))
+        case .paw:
+            var pad = Path()
+            pad.addEllipse(in: CGRect(x: -r * 0.5, y: -r * 0.05, width: r, height: r * 0.8))
+            g.fill(pad, with: .color(c))
+            for (x, y) in [(-0.62, -0.3), (-0.22, -0.68), (0.22, -0.68), (0.62, -0.3)] as [(CGFloat, CGFloat)] {
+                g.fill(Path(ellipseIn: CGRect(x: x * r - r * 0.19, y: y * r - r * 0.24, width: r * 0.38, height: r * 0.48)), with: .color(c))
+            }
+        case .leaf:
+            var p = Path()
+            p.move(to: CGPoint(x: 0, y: -r))
+            p.addQuadCurve(to: CGPoint(x: 0, y: r), control: CGPoint(x: r * 0.95, y: 0))
+            p.addQuadCurve(to: CGPoint(x: 0, y: -r), control: CGPoint(x: -r * 0.95, y: 0))
+            p.closeSubpath()
+            g.fill(p, with: .color(c))
+            var vein = Path()
+            vein.move(to: CGPoint(x: 0, y: -r * 0.8)); vein.addLine(to: CGPoint(x: 0, y: r * 1.15))
+            g.stroke(vein, with: .color(.white.opacity(0.55)), lineWidth: max(0.8, r * 0.09))
+        }
+    }
+}
+
+/// A magic's little picture for tiles and chips: two of its particles.
+struct MagicIcon: View {
+    let magic: Magic
+    var side: CGFloat = 40
+
+    var body: some View {
+        Canvas { ctx, size in
+            let s = min(size.width, size.height)
+            var g = ctx
+            g.translateBy(x: s * 0.42, y: s * 0.44)
+            PetSparkle.drawShape(magic.shapes[0], r: s * 0.36, color: Color(hex: magic.colors[0]), in: g)
+            var h = ctx
+            h.translateBy(x: s * 0.8, y: s * 0.78)
+            PetSparkle.drawShape(magic.shapes.last ?? magic.shapes[0], r: s * 0.17,
+                                 color: Color(hex: magic.colors[min(1, magic.colors.count - 1)]), in: h)
+        }
+        .frame(width: side, height: side)
+        .accessibilityHidden(true)
     }
 }

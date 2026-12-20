@@ -14,6 +14,8 @@ struct CollectionView: View {
     @State private var oddsSeries: String?
     @ObservedObject private var schedule = SaleSchedule.shared
     var onShop: () -> Void = {}
+    /// opens the Pet Magic shop
+    var onMagic: () -> Void = {}
     private let columns = [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)]
 
     private var ownedCount: Int { store.ownedBreeds.count }
@@ -22,6 +24,7 @@ struct CollectionView: View {
         ScrollView {
             VStack(spacing: 16) {
                 header
+                magicStrip
                 classicSection
                 ForEach(paidShown, id: \.id) { s in paidSection(s) }
                 christmasSection
@@ -66,6 +69,34 @@ struct CollectionView: View {
             Spacer()
         }
         .padding(.horizontal, 4)
+    }
+
+    /// The magic the player has, with a way into the Magic shop. Each cat's tile shows the magic it wears.
+    private var magicStrip: some View {
+        let owned = store.ownedMagic
+        return Button(action: onMagic) {
+            HStack(spacing: 10) {
+                VStack(alignment: .leading, spacing: 1) {
+                    Text("Your magic · \(owned.count)").font(.system(size: 15, weight: .heavy))
+                    Text("\(store.treats) treats · works on every cat").font(.system(size: 12, weight: .semibold)).foregroundColor(Palette.muted)
+                }
+                Spacer()
+                ForEach(owned.prefix(4)) { m in MagicIcon(magic: m, side: 26) }
+                Image(systemName: "chevron.right").font(.system(size: 13, weight: .bold)).foregroundColor(Palette.muted)
+            }
+            .padding(.horizontal, 16)
+            .frame(minHeight: 60)
+            .background(RoundedRectangle(cornerRadius: 20).fill(Palette.card))
+        }
+        .buttonStyle(.plain)
+        .foregroundColor(Palette.ink)
+        .accessibilityLabel("Your magic: \(owned.count), \(store.treats) treats. Opens the Magic shop.")
+    }
+
+    /// the magic a cat wears, if the player picked one (Glow Fluff's own glow isn't shown)
+    private func wornMagic(_ id: String) -> Magic? {
+        guard let w = store.wornMagicID(id), let m = Magic.by(w), store.ownsMagic(m) else { return nil }
+        return m
     }
 
     private func card<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
@@ -239,6 +270,14 @@ struct CollectionView: View {
             .frame(maxWidth: .infinity)
             .padding(EdgeInsets(top: 8, leading: 4, bottom: 10, trailing: 4))
             .background(RoundedRectangle(cornerRadius: 18).fill(Palette.tile))
+            .overlay(alignment: .topLeading) {
+                if let m = wornMagic(b.id) {
+                    MagicIcon(magic: m, side: 20)
+                        .padding(4)
+                        .background(Circle().fill(Palette.card))
+                        .padding(5)
+                }
+            }
             .overlay(alignment: .topTrailing) {
                 if count > 1 {
                     Text("×\(count)")
@@ -253,7 +292,8 @@ struct CollectionView: View {
         .buttonStyle(.plain)
         .foregroundColor(Palette.ink)
         .accessibilityLabel((store.hasLooks(b.id) ? "\(b.name), \(count) looks" : "Pet \(b.name)") + (count > 1 ? ", you have \(count)" : "")
-                            + (bonusDots && count % 3 != 0 ? ", \(3 - count % 3) more for a bonus box" : ""))
+                            + (bonusDots && count % 3 != 0 ? ", \(3 - count % 3) more for a bonus box" : "")
+                            + (wornMagic(b.id).map { ", wears \($0.name)" } ?? ""))
     }
 
     private func missingTile(_ b: Breed) -> some View {

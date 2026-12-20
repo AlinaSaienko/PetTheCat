@@ -10,6 +10,7 @@ extension CatArt {
     static func widgetPose(cat: Int, frame: Int?) -> CatArt {
         let breed = Breed.all[min(max(cat, 0), Breed.all.count - 1)]
         var art = CatArt(breed: breed, placement: .widget)
+        art.quietJoy = breed.glow?.petSparkles.isEmpty == false   // Glow Fluff shows sparkles instead of words
         if isLocked(breed) {          // a Christmas cat the player hasn't found yet
             art.silhouette = true
             return art
@@ -48,7 +49,7 @@ extension CatArt {
         return spots[frame % spots.count].enumerated().map { i, p in
             PetSparkle(x: p.0 * side, y: p.1 * side, vx: 0, vy: 0, age: 0.3, life: 10,
                        size: p.2 * side, color: colors[(i + frame) % colors.count],
-                       spin: 0, beat: Double(i) * 1.3 + Double(frame), star: p.3)
+                       spin: 0, beat: Double(i) * 1.3 + Double(frame), shape: p.3 ? .twinkle : .speck)
         }
     }
 

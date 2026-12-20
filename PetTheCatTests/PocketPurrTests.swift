@@ -421,6 +421,54 @@ final class CopyVariantTests: XCTestCase {
         XCTAssertEqual(d.currentCopy("blue"), 1)         // classic cats have one look
     }
 
+    func testTreatsAddUpAndMagicCostsThem() {
+        var d = CollectionData()
+        XCTAssertEqual(d.treats, 0)
+        d.opened = 3                                   // 3 boxes
+        d.owned = ["elf": 2, "peach": 1]               // 2 cats found
+        XCTAssertEqual(d.treats, 3 * Treats.perBox + 2 * Treats.perNewCat)
+        var m = MagicData()
+        m.earned["day:2026-12-20"] = 10
+        m.owned = ["hearts"]
+        d.magic = m
+        XCTAssertEqual(d.treats, 3 * Treats.perBox + 2 * Treats.perNewCat + 10 - Magic.by("hearts")!.price)
+        XCTAssertTrue(d.ownsMagic(Magic.by("sparkle")!))   // free for everyone
+        XCTAssertFalse(d.ownsMagic(Magic.by("snow")!))
+    }
+
+    func testDailyVisitStreak() {
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = TimeZone(identifier: "Europe/Madrid")!
+        var d = CollectionData()
+        XCTAssertEqual(d.dailyVisit(today: "2026-12-20", calendar: cal).day, 1)
+        var m = MagicData()
+        for day in ["2026-12-18", "2026-12-19"] { m.earned["day:" + day] = 10 }
+        d.magic = m
+        XCTAssertEqual(d.dailyVisit(today: "2026-12-20", calendar: cal).day, 3)
+        XCTAssertFalse(d.dailyVisit(today: "2026-12-20", calendar: cal).collected)
+        XCTAssertEqual(d.dailyVisit(today: "2026-12-21", calendar: cal).day, 1)   // missed the 20th
+        m.earned["day:2026-12-20"] = 15
+        d.magic = m
+        XCTAssertEqual(d.dailyVisit(today: "2026-12-20", calendar: cal).day, 3)
+        XCTAssertTrue(d.dailyVisit(today: "2026-12-20", calendar: cal).collected)
+        for day in 21...24 { m.earned["day:2026-12-\(day)"] = 10 }
+        d.magic = m
+        XCTAssertEqual(d.dailyVisit(today: "2026-12-25", calendar: cal).day, 1)   // after day 7 it starts again
+    }
+
+    func testMagicMergesBetweenDevices() {
+        var a = MagicData(), b = MagicData()
+        a.earned = ["pet:2026-12-20": 5]; b.earned = ["pet:2026-12-20": 9, "day:2026-12-20": 10]
+        a.owned = ["hearts"]; b.owned = ["snow"]
+        a.worn = ["elf": "hearts"]; a.wornAt = ["elf": 100]
+        b.worn = ["elf": "snow"]; b.wornAt = ["elf": 200]
+        let m = a.merged(with: b)
+        XCTAssertEqual(m.earned["pet:2026-12-20"], 9)
+        XCTAssertEqual(m.earned["day:2026-12-20"], 10)
+        XCTAssertEqual(Set(m.owned), ["hearts", "snow"])
+        XCTAssertEqual(m.worn["elf"], "snow")
+    }
+
     func testEveryLookHasItsOwnColourName() {
         let ids = ["cocoa", "gingerbread", "reindeer", "elf", "frost", "midnight",
                    "peach", "coral", "bubblegum", "mint", "vanilla", "stardust",

@@ -277,6 +277,8 @@ struct CatArt {
     var silhouetteColor = Color(hex: 0xD6CFD0)
     /// drawn on a dark background: comic words and zig-zags switch to light colours
     var onDark = false
+    /// the cat shows Pet Magic or its own sparkles: no happy words, emoji or zig-zags then (annoyed ones stay)
+    var quietJoy = false
     /// set while drawing, so comic words can be kept inside the screen
     var screenWidth: CGFloat? = nil
 
@@ -848,7 +850,7 @@ struct CatArt {
 
         // Cartoon "happy vibes": zig-zags around him when he's really satisfied
         // Glow Fluff shows sparkles instead of zig-zags and happy words (angry ones stay)
-        let sparkly = b.glow?.petSparkles.isEmpty == false
+        let sparkly = quietJoy
         let joy = max(0, (it - 0.6) / 0.4) * (1 - irr)
         if joy > 0.01 && !sparkly {
             let top = hy - r * 1.15
