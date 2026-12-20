@@ -42,6 +42,8 @@ struct ContentView: View {
     @State private var sparkleCount = 0
     /// seconds until a magic may make its sound again
     @State private var magicSoundTimer: Double = 0
+    /// Northern Lights: how strongly the sky glows (rises while petting, fades after)
+    @State private var skyGlow: CGFloat = 0
     /// seconds of purring since the last treat (a treat per purring minute)
     @State private var purrSeconds: Double = 0
     @State private var showMagic = false
@@ -97,6 +99,14 @@ struct ContentView: View {
                         .position(x: geo.size.width / 2, y: geo.size.height * 0.52)
                         .allowsHitTesting(false)
                         .accessibilityHidden(true)
+                }
+                if let m = magic, m.backdrop, skyGlow > 0.01 {
+                    Canvas { ctx, size in
+                        AuroraSky.draw(in: ctx, size: size, time: reduceMotion ? 0.9 : clock, strength: skyGlow, colors: m.colors)
+                    }
+                    .ignoresSafeArea()
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
                 }
                 Canvas { ctx, size in art.drawCat(ctx, size) }
                     .gesture(
@@ -622,6 +632,13 @@ struct ContentView: View {
         }
         sparkleBurst -= dt
         magicSoundTimer -= dt
+        // Northern Lights: the sky lights up as the cat purrs and fades slowly after
+        if magic?.backdrop == true {
+            let want: CGFloat = touching && irritation < 0.5 ? min(1, 0.35 + level * 0.9) : 0
+            skyGlow += (want - skyGlow) * (want > skyGlow ? 0.03 : 0.012)
+        } else {
+            skyGlow = 0
+        }
         guard !reduceMotion, touching, level > 0.55, sparkleBurst <= 0,
               let m = magic, let p = lastPoint else { return }
         for _ in 0..<7 where sparkles.count < PetSparkle.cap {

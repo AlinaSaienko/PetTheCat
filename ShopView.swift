@@ -594,6 +594,16 @@ struct MagicStage: View {
 
     var body: some View {
         ZStack {
+            if let magic, magic.backdrop {
+                TimelineView(.animation(paused: reduceMotion)) { tl in
+                    Canvas { ctx, size in
+                        let t = reduceMotion ? 0.9 : tl.date.timeIntervalSinceReferenceDate
+                        AuroraSky.draw(in: ctx, size: size, time: t, strength: 1, colors: magic.colors)
+                    }
+                }
+                .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+                .allowsHitTesting(false)
+            }
             CatThumb(breed: cat, side: height * 0.82)
                 .frame(maxHeight: .infinity, alignment: .bottom)
             if let magic {

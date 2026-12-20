@@ -707,6 +707,56 @@ struct PetSparkle {
 }
 
 /// A magic's little picture for tiles and chips: two of its particles.
+/// Northern Lights: waving curtains of polar light across the whole sky behind the cat.
+/// Drawn as thin vertical rays (bright at the top, fading down) under a dusky night tint. No blur, so it stays smooth.
+enum AuroraSky {
+    /// `strength` 0...1 fades it in and out; `time` in seconds keeps it waving.
+    static func draw(in ctx: GraphicsContext, size: CGSize, time t: Double, strength: CGFloat, colors: [UInt32]) {
+        guard strength > 0.01, size.width > 0 else { return }
+        let w = size.width, h = size.height
+        let k = Double(strength)
+        // a night sky coming down from the top, so the light shows on the light background too
+        ctx.fill(Path(CGRect(origin: .zero, size: size)), with: .linearGradient(Gradient(stops: [
+            .init(color: Color(hex: 0x141B3A).opacity(0.82 * k), location: 0),
+            .init(color: Color(hex: 0x1E2A55).opacity(0.62 * k), location: 0.45),
+            .init(color: Color(hex: 0x1E2A55).opacity(0), location: 0.85)]),
+            startPoint: .zero, endPoint: CGPoint(x: 0, y: h)))
+        // three ribbons in the magic's first colours, each waving on its own
+        let ribbons: [(base: CGFloat, height: CGFloat, color: UInt32, speed: Double, wave: Double)] = [
+            (0.10, 0.34, colors[0], 0.35, 1.6),
+            (0.20, 0.30, colors[min(1, colors.count - 1)], -0.27, 2.2),
+            (0.05, 0.26, colors[min(2, colors.count - 1)], 0.21, 1.2),
+        ]
+        let columns = 64
+        let cw = w / CGFloat(columns)
+        var g = ctx
+        g.blendMode = .plusLighter
+        for (n, rb) in ribbons.enumerated() {
+            let c = Color(hex: rb.color)
+            let phase = Double(n) * 2.1
+            for i in 0...columns {
+                let x = CGFloat(i) * cw
+                let u = Double(x / w)
+                // the curtain's top edge waves; rays brighten and dim like folds of light
+                let top = h * (rb.base + 0.07 * CGFloat(sin(u * .pi * 2 * rb.wave + t * rb.speed * 2 + phase))
+                               + 0.03 * CGFloat(sin(u * .pi * 7 + t * 0.9 + phase)))
+                let len = h * rb.height * CGFloat(0.75 + 0.25 * sin(u * .pi * 3 + t * 0.5 + phase))
+                let ray = 0.55 + 0.45 * sin(u * 31 + t * 1.3 * rb.speed * 3 + phase) * sin(u * 13 - t * 0.7 + phase)
+                // fade out at the screen's sides a little
+                let edge = min(1, min(u, 1 - u) * 6 + 0.25)
+                let a = k * ray * edge * 0.75
+                guard a > 0.02 else { continue }
+                g.fill(Path(CGRect(x: x - cw * 0.5, y: top, width: cw + 0.6, height: len)),
+                       with: .linearGradient(Gradient(stops: [.init(color: c.opacity(0), location: 0),
+                                                              .init(color: c.opacity(a), location: 0.12),
+                                                              .init(color: c.opacity(a * 0.45), location: 0.5),
+                                                              .init(color: c.opacity(0), location: 1)]),
+                                             startPoint: CGPoint(x: x, y: top), endPoint: CGPoint(x: x, y: top + len)))
+            }
+        }
+    }
+}
+
 struct MagicIcon: View {
     let magic: Magic
     var side: CGFloat = 40
@@ -715,7 +765,14 @@ struct MagicIcon: View {
         Canvas { ctx, size in
             let s = min(size.width, size.height)
             var g = ctx
-            if magic.shapes[0] == .comet {
+            if magic.backdrop {
+                // Northern Lights: a little curtain of polar light
+                g.translateBy(x: s * 0.46, y: s * 0.46)
+                PetSparkle.drawShape(.aurora, r: s * 0.42, color: Color(hex: magic.colors[0]), in: g)
+                var v = ctx
+                v.translateBy(x: s * 0.4, y: s * 0.36)
+                PetSparkle.drawShape(.aurora, r: s * 0.3, color: Color(hex: magic.colors[2]), in: v)
+            } else if magic.shapes[0] == .comet {
                 // a shooting star flying up and to the right, its tail down to the left
                 g.translateBy(x: s * 0.7, y: s * 0.32)
                 g.rotate(by: .degrees(-35))

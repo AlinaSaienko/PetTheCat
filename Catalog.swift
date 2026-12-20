@@ -340,6 +340,8 @@ struct Magic: Identifiable, Equatable {
     var cycle = false
     /// a series' own magic shows in the shop only once that series' boxes are on sale (nil = always)
     var series: String? = nil
+    /// paints the whole background while petting (Northern Lights), not just particles from the finger
+    var backdrop = false
 
     static let themes = ["Glow", "Winter", "Party", "Spring", "Wild", "Onesie"]
 
@@ -382,10 +384,11 @@ struct Magic: Identifiable, Equatable {
               colors: [0xD9433F, 0xC8323C, 0xD9A21B], rise: 0.7, spin: 0.25, size: 1.45),
         Magic(id: "candycanes", name: "Candy Canes", price: 60, theme: "Winter", shapes: [.candyCane, .candyCane, .speck],
               colors: [0xE0413A, 0x3E9E4F, 0xF06BA8], rise: 0.85, spin: 1.1, size: 1.3),
-        // Glow: soft curtains of polar light drifting up, with a few stars
+        // Glow: the whole sky behind the cat fills with waving polar light while petting (see AuroraSky);
+        // the finger leaves only little stars. The first colours are the light's, the stars take any.
         Magic(id: "aurora", name: "Northern Lights", price: 200, theme: "Glow", rare: true,
-              shapes: [.aurora, .aurora, .aurora, .twinkle],
-              colors: [0x5EE6A8, 0x4FD6E0, 0xA07BFF, 0xFF8AD0, 0x7DFFB2], rise: 0.4, drift: 1.4, spin: 0.12, size: 2.6),
+              shapes: [.twinkle, .twinkle, .speck],
+              colors: [0x5EE6A8, 0x4FD6E0, 0xA07BFF, 0xFF8AD0, 0xFFFFFF], rise: 0.7, size: 0.9, backdrop: true),
         Magic(id: "fireflies", name: "Fireflies", price: 120, theme: "Glow", shapes: [.firefly],
               colors: [0xFFE66D, 0xD4FF6B, 0xFFF3B0, 0xFFD36E], rise: 0.3, drift: 1.2, spin: 0, size: 1.1),
         Magic(id: "marshmallows", name: "Cocoa Marshmallows", price: 60, theme: "Winter", shapes: [.marshmallow, .marshmallow, .speck],
