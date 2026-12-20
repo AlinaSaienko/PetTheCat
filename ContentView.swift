@@ -31,6 +31,13 @@ struct ContentView: View {
     @State private var voiceTimer: Double = 0
     /// seconds left with the mouth open after a meow
     @State private var meowTimer: Double = 0
+    /// Glow Fluff: sparkles flying out from under the finger
+    @State private var sparkles: [PetSparkle] = []
+    /// finger travel since the last sparkle (points)
+    @State private var sparkleTrail: CGFloat = 0
+    /// seconds until the next purr burst of sparkles
+    @State private var sparkleBurst: Double = 0
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     // Phase 2 screens
     @State private var showPopup = false
@@ -96,6 +103,7 @@ struct ContentView: View {
                                 if let last = lastPoint {
                                     let dx = p.x - last.x, dy = p.y - last.y
                                     intensity = min(z.profile.cap, intensity + hypot(dx, dy) / 600 * z.profile.gain)
+                                    trailSparkles(at: p, moved: hypot(dx, dy), zone: z)
                                 }
                                 lastPoint = p
                                 let nx = (p.x - geo.size.width / 2) / (geo.size.width / 2)
@@ -111,6 +119,9 @@ struct ContentView: View {
                         if !down { releaseFinger() }
                     }
                     .accessibilityLabel("\(breed.name) cat. Drag on the cat to pet it.")
+                Canvas { ctx, _ in PetSparkle.draw(sparkles, in: ctx) }
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
 
                 VStack(spacing: 0) {
                     topBar
@@ -469,6 +480,8 @@ struct ContentView: View {
         intensity = 0
         irritation = 0
         words = []
+        sparkles = []
+        sparkleTrail = 0
         wordTimer = 0
         chimeTimer = 0
         voiceTimer = 0
@@ -514,12 +527,41 @@ struct ContentView: View {
         let level = touching && zone?.disliked == true ? 0 : intensity * max(0, 1 - irritation * 1.3)
         purr.update(level: Float(level), pitch: pitch, rate: rate, rough: rough)
 
+        updateSparkles(level: level)
+
         // Midnight Star: a soft bell chime layered on the purr
         chimeTimer -= 1.0 / 60.0
         if breed.id == "midnight", level > 0.5, chimeTimer <= 0 {
             purr.play(.chime)
             chimeTimer = 3.2
         }
+    }
+
+    /// Glow Fluff: a sparkle for every bit the finger travels (more strokes, more sparkles)
+    private func trailSparkles(at p: CGPoint, moved: CGFloat, zone z: Zone) {
+        guard let colors = breed.glow?.petSparkles, !colors.isEmpty, !z.disliked, irritation < 0.5 else { return }
+        let spacing: CGFloat = reduceMotion ? 40 : 16
+        sparkleTrail += moved
+        while sparkleTrail >= spacing {
+            sparkleTrail -= spacing
+            if sparkles.count < PetSparkle.cap { sparkles.append(.make(at: p, colors: colors)) }
+        }
+    }
+
+    /// Moves the sparkles, and while the cat purrs hard, puffs a few more out from under the finger.
+    private func updateSparkles(level: CGFloat) {
+        let dt = 1.0 / 60.0
+        if !sparkles.isEmpty {
+            for i in sparkles.indices { sparkles[i].step(dt) }
+            sparkles.removeAll { $0.age >= $0.life }
+        }
+        sparkleBurst -= dt
+        guard !reduceMotion, touching, level > 0.55, sparkleBurst <= 0,
+              let colors = breed.glow?.petSparkles, !colors.isEmpty, let p = lastPoint else { return }
+        for _ in 0..<5 where sparkles.count < PetSparkle.cap {
+            sparkles.append(.make(at: p, colors: colors, burst: true))
+        }
+        sparkleBurst = 0.9
     }
 
     private func updateWords() {
@@ -725,7 +767,7 @@ struct LooksPreview: View {
                                 ForEach(copies, id: \.self) { n in
                                     VStack(spacing: 0) {
                                         CatThumb(breed: b.copy(n), side: 120)
-                                        Text(n == 1 ? "Original" : "\(CopyRarity(copy: n).title) · #\(n)")
+                                        Text(n == 1 ? "Original" : "\(CopyVariants.name(id, copy: n) ?? "?") · \(CopyRarity(copy: n).title) #\(n)")
                                             .font(.system(size: 11, weight: .bold))
                                             .foregroundColor(n == 1 ? Palette.muted : Color(hex: CopyRarity(copy: n).color))
                                     }

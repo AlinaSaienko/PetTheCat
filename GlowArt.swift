@@ -36,6 +36,8 @@ struct GlowLook {
     var paws: [CGPoint] = [CGPoint(x: 80, y: 237), CGPoint(x: 120, y: 237)]
     var tail: [CGPoint] = [(168, 222), (186, 224), (198, 236), (194, 247), (174, 253), (150, 254), (132, 252)].map { CGPoint(x: $0.0, y: $0.1) }
     var ears: [CGPoint] = [CGPoint(x: 46, y: 34), CGPoint(x: 154, y: 34)]
+    /// Glow Fluff: colours of the sparkles that fly out from under the finger while petting (none = no sparkles)
+    var petSparkles: [UInt32] = []
 
     /// average eye height (the head zones are worked out from it)
     var eyeY: CGFloat { eyes.map(\.y).reduce(0, +) / CGFloat(max(1, eyes.count)) }
@@ -46,28 +48,34 @@ extension Breed {
         // eyes, eye half-height and tail hinge were measured on the redrawn layers (design units)
         glow("Peach Puff", "peach", base: 0xFFB27D, light: 0xFFD9B8, shade: 0xF08A5A, line: 0xB8582E, nose: 0xF06A7A, lid: 0xB8582E,
              eyes: [(65.0, 110.2), (135.2, 111.6)], half: 18.8, hinge: (155.9, 230.5),
+             sparkles: [0xFF9A5C, 0xFFB27D, 0xF06A7A, 0xFFD36B],
              tail: [(195, 140), (194, 150), (187, 160), (188, 170), (188, 180), (182, 190), (182, 200), (180, 210), (178, 220), (173, 230)]),
         glow("Coral Ember", "coral", base: 0xFF5E3A, light: 0xFF9A6B, shade: 0xE2401F, line: 0x8F2410, nose: 0xFFB7A8, lid: 0x8F2410,
              eyes: [(66.9, 111.6), (133.4, 109.7)], half: 18.3, hinge: (161.6, 231.2),
+             sparkles: [0xFF5E3A, 0xFF9A6B, 0xFFC94D, 0xFF7EA0],
              tail: [(179, 130), (192, 140), (188, 150), (186, 160), (185, 170), (186, 180), (184, 190), (182, 200), (180, 210), (178, 220), (172, 230)]),
         glow("Bubblegum", "bubblegum", base: 0xF79AD7, light: 0xFFD3F0, shade: 0xD872C4, line: 0x9A3F86, nose: 0xE2557E, lid: 0x9A3F86,
              eyes: [(65.9, 113.5), (134.1, 113.5)], half: 18.8, hinge: (160.6, 231.7),
+             sparkles: [0xF79AD7, 0xFF6FC0, 0xD872C4, 0xB98CFF],
              tail: [(192, 130), (198, 140), (195, 150), (192, 160), (189, 170), (186, 180), (186, 190), (184, 200), (182, 210), (180, 220), (174, 230)]),
         glow("Mint Sherbet", "mint", base: 0xA8F0C6, light: 0xE6FFF1, shade: 0x7FD9B5, line: 0x3F8F72, nose: 0xF27A8E, lid: 0x3F8F72,
              eyes: [(65.9, 106.6), (134.1, 107.6)], half: 18.8, hinge: (159.7, 229.3),
+             sparkles: [0x7FD9B5, 0x5FE0C8, 0xA8F0C6, 0x9ED0F5],
              tail: [(194, 140), (188, 150), (186, 160), (186, 170), (184, 180), (184, 190), (184, 200), (182, 210), (180, 220), (175, 230)]),
         glow("Vanilla Cloud", "vanilla", base: 0xFFEADB, light: 0xFFFFFF, shade: 0xD9AE9C, line: 0xA8857A, nose: 0xF58AA0, lid: 0xA8857A,
              eyes: [(66.2, 115.1), (133.8, 114.4)], half: 18.1, hinge: (153.3, 222.0),
+             sparkles: [0xF5C77E, 0xF58AA0, 0xD9AE9C, 0xFFD6A8],
              tail: [(180, 130), (183, 140), (186, 150), (180, 160), (182, 170), (182, 180), (178, 190), (176, 200), (174, 210), (172, 220), (167, 230)]),
         glow("Stardust", "stardust", base: 0x4A1C82, light: 0x8B5CD6, shade: 0x1E0A3C, line: 0x5B2AA0, nose: 0xFF8FB8, lid: 0xFF8FB8,
              eyes: [(65.9, 115.1), (134.1, 115.1)], half: 20.2, hinge: (159.9, 237.3),
+             sparkles: [0xFFE8A8, 0xB98CFF, 0xFF8FB8, 0x8EC8F2],
              tail: [(198, 140), (197, 150), (194, 160), (192, 170), (188, 180), (188, 190), (188, 200), (186, 210), (182, 220), (176, 230)],
              stars: [(22, 40, 7, 0xFFF6D8), (178, 52, 5, 0xFFFFFF), (190, 150, 6, 0xFFE8A8), (10, 140, 4, 0xFFFFFF)])
     ]
 
     private static func glow(_ name: String, _ id: String, base: UInt32, light: UInt32, shade: UInt32, line: UInt32,
                              nose: UInt32, lid: UInt32, eyes: [(CGFloat, CGFloat)], half: CGFloat, hinge: (CGFloat, CGFloat),
-                             tail: [(CGFloat, CGFloat)], stars: [(CGFloat, CGFloat, CGFloat, UInt32)] = []) -> Breed {
+                             sparkles: [UInt32], tail: [(CGFloat, CGFloat)], stars: [(CGFloat, CGFloat, CGFloat, UInt32)] = []) -> Breed {
         var b = Breed(name: name, base: Color(hex: base), light: Color(hex: light), shade: Color(hex: shade),
                       mark: Color(hex: shade), line: Color(hex: line), detail: Color(hex: line),
                       eye: Color(hex: 0xFFB36B), nose: Color(hex: nose), pattern: .solid, id: id)
@@ -76,7 +84,8 @@ extension Breed {
                           // a gentle sway: the painted tail shows a seam at the body if it swings far
                           tailSwing: 0.5,
                           eyes: eyes.map { CGPoint(x: $0.0, y: $0.1) }, eyeHalf: half,
-                          tail: tail.map { CGPoint(x: $0.0, y: $0.1) })
+                          tail: tail.map { CGPoint(x: $0.0, y: $0.1) },
+                          petSparkles: sparkles)
         return b
     }
 
@@ -350,5 +359,84 @@ enum TailBend {
         }
         cache[name] = w
         return w
+    }
+}
+
+
+// MARK: - Sparkles while petting (Glow Fluff)
+
+/// A sparkle that flies out from under the finger while a Glow Fluff cat is petted.
+/// Positions are in screen points; ContentView moves them, PetSparkle.draw paints them over the cat.
+struct PetSparkle {
+    var x: CGFloat, y: CGFloat
+    /// points per second
+    var vx: CGFloat, vy: CGFloat
+    var age: Double = 0
+    var life: Double
+    var size: CGFloat
+    var color: UInt32
+    /// radians per second
+    var spin: Double
+    /// twinkle beat offset
+    var beat: Double
+    /// a four-point star, or else a round speck of glitter
+    var star: Bool
+
+    /// at most this many on screen, so the cat stays smooth
+    static let cap = 70
+
+    /// A new sparkle at the finger, flying up and out.
+    static func make(at p: CGPoint, colors: [UInt32], burst: Bool = false) -> PetSparkle {
+        let speed: CGFloat = burst ? 1.5 : 1
+        return PetSparkle(x: p.x + .random(in: -10...10), y: p.y + .random(in: -8...8),
+                          vx: .random(in: -110...110) * speed, vy: .random(in: -260 ... -110) * speed,
+                          life: .random(in: 0.8...1.4), size: .random(in: 4.5...9.5),
+                          color: colors.randomElement() ?? 0xFFFFFF,
+                          spin: .random(in: -3...3), beat: .random(in: 0...6.3),
+                          star: Double.random(in: 0...1) < 0.7)
+    }
+
+    /// One frame: drift up and out, slowing down, then fall a little.
+    mutating func step(_ dt: Double) {
+        age += dt
+        let t = CGFloat(dt)
+        x += vx * t
+        y += vy * t
+        vx *= 1 - 1.6 * t
+        vy = vy * (1 - 1.6 * t) + 90 * t
+    }
+
+    static func draw(_ list: [PetSparkle], in ctx: GraphicsContext) {
+        guard !list.isEmpty else { return }
+        func look(_ s: PetSparkle) -> (fade: Double, r: CGFloat) {
+            let t = s.age / s.life
+            let fade = min(1, s.age / 0.08) * (t < 0.55 ? 1 : max(0, (1 - t) / 0.45))
+            let tw = 0.7 + 0.3 * sin(s.age * 16 + s.beat)
+            return (fade, s.size * CGFloat(tw) * CGFloat(1 - 0.4 * t))
+        }
+        // a soft coloured glow behind them all
+        ctx.drawLayer { l in
+            l.addFilter(.blur(radius: 4))
+            for s in list {
+                let (fade, r) = look(s)
+                l.fill(Path(ellipseIn: CGRect(x: s.x - r, y: s.y - r, width: r * 2, height: r * 2)),
+                       with: .color(Color(hex: s.color).opacity(0.45 * fade)))
+            }
+        }
+        for s in list {
+            let (fade, r) = look(s)
+            var g = ctx
+            g.opacity = fade
+            g.translateBy(x: s.x, y: s.y)
+            if s.star {
+                g.rotate(by: .radians(s.spin * s.age))
+                g.fill(ArtRender.sparkle(.zero, r), with: .color(Color(hex: s.color)))
+                g.fill(ArtRender.sparkle(.zero, r * 0.45), with: .color(.white))
+            } else {
+                let d = r * 0.7
+                g.fill(Path(ellipseIn: CGRect(x: -d / 2, y: -d / 2, width: d, height: d)), with: .color(Color(hex: s.color)))
+                g.fill(Path(ellipseIn: CGRect(x: -d / 5, y: -d / 5, width: d / 2.5, height: d / 2.5)), with: .color(.white))
+            }
+        }
     }
 }

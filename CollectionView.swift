@@ -336,13 +336,19 @@ struct CopiesView: View {
                     ForEach(1...max(1, count), id: \.self) { n in
                         let on = n == current
                         let rarity = n > 1 ? CopyRarity(copy: n) : nil
+                        // the rarity shows only in the frame; the label is the look's colour name
                         let tierColor = rarity.map { Color(hex: $0.color) } ?? Palette.muted
+                        let title = n > 1 ? CopyVariants.name(id, copy: n) ?? "Look \(n)" : "Original"
+                        // VoiceOver can't see the frame colour, so it still hears the rarity
+                        let tierSpoken = rarity.map { $0 > .common ? ", \($0.title)" : "" } ?? ""
                         Button { onPick(n) } label: {
                             VStack(spacing: 2) {
                                 CatThumb(breed: base.copy(n), side: 90)
-                                Text(rarity?.title ?? "Original")
+                                Text(title)
                                     .font(.system(size: 12, weight: .heavy))
-                                    .foregroundColor(tierColor)
+                                    .foregroundColor(n > 1 ? Palette.ink : Palette.muted)
+                                    .lineLimit(1)
+                                    .minimumScaleFactor(0.75)
                             }
                                 .frame(maxWidth: .infinity)
                                 .padding(.vertical, 10)
@@ -360,7 +366,7 @@ struct CopiesView: View {
                                 }
                         }
                         .buttonStyle(.plain)
-                        .accessibilityLabel("\(base.name), \(rarity?.title ?? "original") look" + (on ? ", showing now" : ""))
+                        .accessibilityLabel("\(base.name), \(title) look\(tierSpoken)" + (on ? ", showing now" : ""))
                     }
                 }
                 .padding(16)

@@ -421,6 +421,22 @@ final class CopyVariantTests: XCTestCase {
         XCTAssertEqual(d.currentCopy("blue"), 1)         // classic cats have one look
     }
 
+    func testEveryLookHasItsOwnColourName() {
+        let ids = ["cocoa", "gingerbread", "reindeer", "elf", "frost", "midnight",
+                   "peach", "coral", "bubblegum", "mint", "vanilla", "stardust",
+                   "tiger", "lion", "leopard", "puma", "panther", "rose"]
+        for id in ids {
+            XCTAssertNil(CopyVariants.name(id, copy: 1), "\(id): the original has no colour name")
+            var seen = Set<String>()
+            for n in 2...40 {
+                guard let name = CopyVariants.name(id, copy: n) else { return XCTFail("\(id) copy \(n) has no name") }
+                XCTAssertFalse(seen.contains(name), "\(id) copy \(n) repeats \(name)")
+                seen.insert(name)
+            }
+        }
+        XCTAssertNil(CopyVariants.name("blue", copy: 3))     // classic cats have one look
+    }
+
     func testRarityGrowsWithCopies() {
         XCTAssertEqual(CopyRarity(copy: 2), .common)
         XCTAssertEqual(CopyRarity(copy: 5), .common)

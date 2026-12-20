@@ -300,6 +300,70 @@ enum CopyVariants {
         return CopyTint(accent: mix(base.accent, toward, t), accent2: shade(base.accent2), star: shade(base.star))
     }
 
+    // MARK: Look names ("Ruby", "Light Ocean", "Sky") shown instead of Common / Uncommon …
+
+    /// The name of copy `copy`'s look, by its colour; nil for copy 1 (the original look) or a cat without looks.
+    /// Names never repeat within one cat until a cat has more than about 60 copies.
+    static func name(_ id: String, copy: Int) -> String? {
+        let all = shuffled(palette(id), seed: id)
+        guard copy > 1, !all.isEmpty else { return nil }
+        let i = copy - 2
+        let round = i / all.count
+        if let eyes = eyeNames[id], let hue = tint(id, copy: copy)?.hue {
+            // eye colours: named from how the turned eyes really look (measured on the eye layers)
+            var k = Int((hue / 15).rounded()) % 24
+            if k == 0 { k = 23 }
+            let base = eyes[k - 1]
+            let prefix = ["Starry", "Dreamy", "Twinkle"]
+            return round < 2 ? base : "\(prefix[(round - 2) % prefix.count]) \(base)"
+        }
+        let base = all[i % all.count]
+        guard let colour = accentNames[base.accent] else { return nil }
+        // later rounds are lighter, then deeper shades of the same colours (see baseTint)
+        let shade = ["Light", "Deep", "Pale", "Dark", "Misty", "Velvet"]
+        return round == 0 ? colour : "\(shade[(round - 1) % shade.count]) \(colour)"
+    }
+
+    /// Names of the accent colours in the palettes above (Christmas cats; Midnight Star by its first colour).
+    private static let accentNames: [UInt32: String] = [
+        // greens
+        0x2E8B57: "Pine", 0x3F6B2E: "Moss", 0x3E9E4F: "Clover", 0x7FD9B5: "Mint", 0x9ED36A: "Lime", 0xC6E88A: "Pistachio",
+        // blues
+        0x2B5DAB: "Ocean", 0x2B6CB0: "Ocean", 0x4FA3E0: "Sky", 0x3A7BD5: "Cornflower", 0x2B4C9B: "Sapphire", 0x9ED0F5: "Ice",
+        0x22356B: "Navy", 0x2B3F7A: "Navy", 0x5FC8F0: "Aqua", 0x8EC8F2: "Baby Blue", 0x8E9BF0: "Periwinkle", 0x7FB8E8: "Bluebell",
+        // teals
+        0x1F8A8A: "Teal", 0x1F9A9A: "Teal", 0x2BA3A3: "Lagoon",
+        // purples
+        0x7B3FA0: "Plum", 0xA98BD9: "Lavender", 0x8E5BD0: "Violet", 0xB98AF2: "Lilac", 0xB9A6F0: "Lilac", 0xD98EE0: "Orchid", 0x8E3B6E: "Berry",
+        // pinks and reds
+        0xE05A9B: "Raspberry", 0xF06BA8: "Flamingo", 0xD9433F: "Ruby", 0xF2A7C8: "Rose", 0xF5C6E8: "Cotton Candy", 0xF28B82: "Coral", 0xE8A0A0: "Blush",
+        // oranges and yellows
+        0xD9A21B: "Honey", 0xE9B949: "Butterscotch", 0xE87830: "Tangerine", 0xF28C28: "Pumpkin", 0xF7BC94: "Peach", 0xF2E08A: "Lemon",
+        // browns, greys and whites
+        0x8A5A3B: "Chestnut", 0x6B4A2E: "Chestnut", 0x5A6B8C: "Slate", 0xAEB6C2: "Silver", 0xA0A8B8: "Silver", 0xF7F2EA: "Snow", 0xF2E3C6: "Cream",
+        // Midnight Star (ears and tail gradient)
+        0xFF9A5C: "Sunset", 0x7CF0FF: "Lagoon", 0xFFE066: "Mango", 0xFF7EB3: "Fairy", 0xC6FF6B: "Aurora",
+        0x9EF7FF: "Opal", 0xFFC2E0: "Cotton Candy", 0xFF6B6B: "Phoenix", 0xB8A2FF: "Nebula", 0x7DFFB2: "Mermaid",
+    ]
+
+    /// Glow Fluff and Wild Cubs: the eye colour's name for a hue turn of 15°, 30° … 345° (index 0 = 15°).
+    /// Measured on each cat's eye layer, so Puma's blue eyes turned 60° read "Violet", not what a turn of amber would give.
+    /// The cat's own eye colour is left out, so a copy never shares the original's name.
+    private static let eyeNames: [String: [String]] = [
+        "peach": ["Amber", "Tangerine", "Honey", "Lemon", "Lime", "Apple", "Emerald", "Clover", "Jade", "Mint", "Aqua", "Lagoon", "Cornflower", "Sky", "Sapphire", "Indigo", "Violet", "Amethyst", "Orchid", "Magenta", "Raspberry", "Rose", "Ruby"],
+        "coral": ["Aqua", "Lagoon", "Cornflower", "Sky", "Sapphire", "Indigo", "Violet", "Amethyst", "Orchid", "Magenta", "Raspberry", "Rose", "Ruby", "Coral", "Amber", "Tangerine", "Lemon", "Honey", "Lime", "Apple", "Emerald", "Clover", "Jade"],
+        "bubblegum": ["Tangerine", "Amber", "Honey", "Lemon", "Lime", "Apple", "Clover", "Jade", "Aqua", "Mint", "Cornflower", "Lagoon", "Sapphire", "Sky", "Violet", "Indigo", "Orchid", "Amethyst", "Raspberry", "Magenta", "Ruby", "Rose", "Emerald"],
+        "mint": ["Amber", "Honey", "Lemon", "Apple", "Emerald", "Clover", "Jade", "Mint", "Lagoon", "Aqua", "Cornflower", "Sky", "Indigo", "Sapphire", "Violet", "Amethyst", "Magenta", "Orchid", "Raspberry", "Rose", "Ruby", "Coral", "Lime"],
+        "vanilla": ["Coral", "Amber", "Lemon", "Lime", "Apple", "Emerald", "Clover", "Jade", "Mint", "Aqua", "Sky", "Lagoon", "Sapphire", "Cornflower", "Indigo", "Violet", "Amethyst", "Orchid", "Magenta", "Raspberry", "Rose", "Ruby", "Honey"],
+        "stardust": ["Raspberry", "Rose", "Coral", "Ruby", "Honey", "Tangerine", "Lemon", "Amber", "Lime", "Emerald", "Mint", "Jade", "Apple", "Clover", "Lagoon", "Aqua", "Sapphire", "Sky", "Indigo", "Cornflower", "Amethyst", "Violet", "Orchid"],
+        "tiger": ["Amber", "Honey", "Lemon", "Lime", "Apple", "Clover", "Jade", "Mint", "Lagoon", "Aqua", "Cornflower", "Sky", "Indigo", "Sapphire", "Amethyst", "Violet", "Magenta", "Orchid", "Rose", "Raspberry", "Coral", "Ruby", "Emerald"],
+        "lion": ["Amber", "Honey", "Lemon", "Lime", "Emerald", "Clover", "Jade", "Mint", "Lagoon", "Aqua", "Cornflower", "Sky", "Indigo", "Sapphire", "Amethyst", "Violet", "Magenta", "Orchid", "Rose", "Raspberry", "Ruby", "Coral", "Apple"],
+        "leopard": ["Lime", "Apple", "Clover", "Jade", "Mint", "Aqua", "Cornflower", "Lagoon", "Indigo", "Sky", "Violet", "Sapphire", "Orchid", "Amethyst", "Raspberry", "Magenta", "Ruby", "Rose", "Tangerine", "Coral", "Lemon", "Amber", "Emerald"],
+        "puma": ["Lagoon", "Cornflower", "Sapphire", "Violet", "Amethyst", "Orchid", "Magenta", "Raspberry", "Rose", "Ruby", "Coral", "Tangerine", "Honey", "Amber", "Lemon", "Lime", "Apple", "Emerald", "Clover", "Jade", "Mint", "Aqua", "Indigo"],
+        "panther": ["Honey", "Lemon", "Lime", "Apple", "Clover", "Jade", "Aqua", "Mint", "Cornflower", "Lagoon", "Sapphire", "Sky", "Violet", "Indigo", "Orchid", "Amethyst", "Raspberry", "Magenta", "Ruby", "Rose", "Tangerine", "Coral", "Emerald"],
+        "rose": ["Amber", "Honey", "Lemon", "Lime", "Emerald", "Clover", "Jade", "Mint", "Lagoon", "Aqua", "Cornflower", "Sky", "Indigo", "Sapphire", "Amethyst", "Violet", "Magenta", "Orchid", "Raspberry", "Rose", "Ruby", "Coral", "Apple"],
+    ]
+
     enum Role { case main, dark, light }
 
     /// Which colours of an outfit a tint replaces (layer nil = any layer), and as what.

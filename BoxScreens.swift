@@ -547,7 +547,7 @@ struct BoxOpeningView: View {
                     .padding(.top, 6)
                 Text(r.bonusEarned ? "Your \(ordinal(r.count)) \(name) — bonus box earned! 🎁"
                      : r.isDuplicate && CopyVariants.hasVariants(r.id) && r.count > 5
-                        ? "\(CopyRarity(copy: r.count).title) look! · You have ×\(r.count)"
+                        ? "\(CopyVariants.name(r.id, copy: r.count) ?? "New") look! · You have ×\(r.count)"
                      : r.isDuplicate ? "You have ×\(r.count) · get \(3 - r.duplicateProgress) more for a bonus box"
                      : "Added to My cats")
                     .font(.system(size: 17))
