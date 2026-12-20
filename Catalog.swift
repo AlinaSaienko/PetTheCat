@@ -317,7 +317,7 @@ enum MagicShape: String, Codable { case twinkle, speck, star, heart, snowflake, 
     bauble, gingerman, cookie, wreath, candyCane, aurora, firefly, marshmallow, note, petal, confetti }
 
 /// The little sound a magic makes while it flies (synthesized in Purr.swift, quiet, at most about every 1.4 s).
-enum MagicSound: String, CaseIterable { case twinkle, shimmer, bells, pop, crunch, notes, popper, patter, rustle }
+enum MagicSound: String, CaseIterable { case twinkle, shimmer, bells, pop, musicBox, notes, popper, patter, rustle }
 
 /// One magic in the shop. Bought once with treats, it works on every cat, from every series.
 struct Magic: Identifiable, Equatable {
@@ -351,7 +351,7 @@ struct Magic: Identifiable, Equatable {
         "fireflies": .shimmer, "petals": .shimmer, "snow": .shimmer,
         "hearts": .pop, "bubbles": .pop, "marshmallows": .pop,
         "baubles": .bells, "wreaths": .bells, "candycanes": .bells,
-        "gingerbread": .crunch, "notes": .notes, "confetti": .popper, "paws": .patter, "leaves": .rustle,
+        "gingerbread": .musicBox, "notes": .notes, "confetti": .popper, "paws": .patter, "leaves": .rustle,
     ]
 
     // Prices are placeholders until Alina sets them.

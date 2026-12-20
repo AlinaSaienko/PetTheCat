@@ -297,14 +297,18 @@ final class Purr {
                 return 0.18 * sin(phase) * exp(-t * 28) * min(1, t * 600)
             }
         }
-        // a cookie crunch: three bursts of noise
-        let crunchSeeds: [UInt32] = [7, 19]
-        out[.crunch] = crunchSeeds.compactMap { seed in
-            let noise = noiseMaker(seed, smooth: 0.35)
-            return buffer(0.3) { t in
-                var env: Float = 0
-                for at: Float in [0, 0.06, 0.13] where t >= at { env += exp(-(t - at) * 55) }
-                return 0.16 * noise() * env
+        // a little Christmas music box: four soft plinks, a few different tunes
+        func plink(_ t: Float, _ freq: Float) -> Float {
+            guard t >= 0 else { return 0 }
+            let w = 2 * Float.pi * freq * t
+            return min(1, t * 900) * exp(-t * 6) * (sin(w) + 0.3 * exp(-t * 12) * sin(w * 3) + 0.12 * sin(w * 5.4) * exp(-t * 25))
+        }
+        let boxTunes: [[Float]] = [[1047, 1319, 1568, 1319], [1568, 1397, 1319, 1175], [1175, 1568, 1319, 1047]]
+        out[.musicBox] = boxTunes.compactMap { notes in
+            buffer(1.3) { t in
+                var v: Float = 0
+                for (k, f) in notes.enumerated() { v += plink(t - Float(k) * 0.13, f) }
+                return 0.06 * v
             }
         }
         // three marimba notes, a few different tunes

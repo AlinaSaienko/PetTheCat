@@ -560,38 +560,66 @@ struct PetSparkle {
             g.stroke(circle(0, -r * 0.92, r * 0.13), with: .color(Color(hex: 0xC9982A)), lineWidth: max(1, r * 0.07))
             g.fill(Path(ellipseIn: CGRect(x: -r * 0.48, y: -r * 0.28, width: r * 0.26, height: r * 0.36)), with: .color(.white.opacity(0.75)))
         case .gingerman:
-            // a gingerbread man with white icing and two coloured buttons
-            let dough = Color(hex: 0xC47A3D)
-            g.fill(circle(0, -r * 0.58, r * 0.34), with: .color(dough))
-            g.fill(Path(ellipseIn: CGRect(x: -r * 0.85, y: -r * 0.3, width: r * 1.7, height: r * 0.36)), with: .color(dough))
-            g.fill(Path(ellipseIn: CGRect(x: -r * 0.42, y: -r * 0.32, width: r * 0.84, height: r * 0.86)), with: .color(dough))
-            for sx in [CGFloat(-1), 1] {
-                var leg = Path()
-                leg.addEllipse(in: CGRect(x: -r * 0.17, y: -r * 0.05, width: r * 0.34, height: r * 0.62))
-                g.fill(leg.applying(CGAffineTransform(rotationAngle: sx * 0.35).translatedBy(x: sx * r * 0.08, y: r * 0.45)), with: .color(dough))
+            // a chubby gingerbread man: one round silhouette with a darker baked edge, rosy cheeks,
+            // a happy face, icing squiggles at the wrists and ankles and two gumdrop buttons
+            let dough = Color(hex: 0xC8803F), edge = Color(hex: 0x8A4E22), white = Color.white
+            let limbs: [(CGPoint, CGPoint, CGFloat)] = [
+                (CGPoint(x: -0.2, y: -0.1), CGPoint(x: -0.74, y: -0.2), 0.3), (CGPoint(x: 0.2, y: -0.1), CGPoint(x: 0.74, y: -0.2), 0.3),
+                (CGPoint(x: -0.16, y: 0.3), CGPoint(x: -0.32, y: 0.78), 0.32), (CGPoint(x: 0.16, y: 0.3), CGPoint(x: 0.32, y: 0.78), 0.32)]
+            // the edge first, then the dough over it, so only the outer edge shows
+            for (col, extra) in [(edge, CGFloat(0.1)), (dough, 0)] {
+                g.fill(circle(0, -r * 0.5, r * (0.38 + extra / 2)), with: .color(col))
+                g.fill(Path(roundedRect: CGRect(x: -r * (0.36 + extra / 2), y: -r * (0.22 + extra / 2),
+                                                width: r * (0.72 + extra), height: r * (0.64 + extra)),
+                            cornerRadius: r * (0.3 + extra / 2)), with: .color(col))
+                for (p0, p1, w) in limbs {
+                    var limb = Path()
+                    limb.move(to: CGPoint(x: p0.x * r, y: p0.y * r))
+                    limb.addLine(to: CGPoint(x: p1.x * r, y: p1.y * r))
+                    g.stroke(limb, with: .color(col), style: StrokeStyle(lineWidth: r * (w + extra), lineCap: .round))
+                }
             }
-            let icing = StrokeStyle(lineWidth: max(1, r * 0.07), lineCap: .round)
+            let icing = StrokeStyle(lineWidth: max(1, r * 0.055), lineCap: .round, lineJoin: .round)
             for sx in [CGFloat(-1), 1] {
-                var z = Path()
-                z.move(to: CGPoint(x: sx * r * 0.62, y: -r * 0.22))
-                z.addLine(to: CGPoint(x: sx * r * 0.68, y: -r * 0.06))
-                z.addLine(to: CGPoint(x: sx * r * 0.74, y: -r * 0.22))
-                g.stroke(z, with: .color(.white), style: icing)
-                g.fill(circle(sx * r * 0.12, -r * 0.62, r * 0.05), with: .color(Color(hex: 0x3A2414)))
+                var wrist = Path(), ankle = Path()
+                for i in 0..<5 {
+                    let wp = CGPoint(x: (sx * 0.58 + (i % 2 == 1 ? 0.04 : -0.03)) * r, y: (-0.33 + CGFloat(i) * 0.075) * r)
+                    let ap = CGPoint(x: (sx * 0.17 + CGFloat(i) * 0.05 * sx) * r, y: (0.66 + (i % 2 == 1 ? 0.035 : -0.035)) * r)
+                    if i == 0 { wrist.move(to: wp); ankle.move(to: ap) } else { wrist.addLine(to: wp); ankle.addLine(to: ap) }
+                }
+                g.stroke(wrist, with: .color(white), style: icing)
+                g.stroke(ankle, with: .color(white), style: icing)
+                g.fill(Path(ellipseIn: CGRect(x: (sx * 0.13 - 0.055) * r, y: (-0.55 - 0.065) * r, width: r * 0.11, height: r * 0.13)),
+                       with: .color(Color(hex: 0x3A2414)))
+                g.fill(circle((sx * 0.13 - 0.02) * r, -r * 0.575, r * 0.02), with: .color(white))
+                g.fill(Path(ellipseIn: CGRect(x: (sx * 0.24 - 0.07) * r, y: (-0.43 - 0.06) * r, width: r * 0.14, height: r * 0.12)),
+                       with: .color(Color(hex: 0xF28A8A).opacity(0.85)))
             }
             var smile = Path()
-            smile.addArc(center: CGPoint(x: 0, y: -r * 0.56), radius: r * 0.13, startAngle: .degrees(20), endAngle: .degrees(160), clockwise: false)
-            g.stroke(smile, with: .color(.white), style: icing)
-            g.fill(circle(0, -r * 0.1, r * 0.08), with: .color(c))
-            g.fill(circle(0, r * 0.14, r * 0.08), with: .color(c))
-        case .cookie:
-            // a round cookie with coloured icing and sprinkles
-            g.fill(circle(0, 0, r * 0.75), with: .color(Color(hex: 0xD99A5B)))
-            g.fill(circle(0, 0, r * 0.55), with: .color(c))
-            for (x, y, col) in [(-0.2, -0.22, 0xFFFFFF), (0.22, -0.1, 0xFFD36E), (-0.05, 0.25, 0x7FD9E0), (0.25, 0.22, 0xFFFFFF)] as [(CGFloat, CGFloat, UInt32)] {
-                g.fill(Path(roundedRect: CGRect(x: x * r - r * 0.08, y: y * r - r * 0.03, width: r * 0.16, height: r * 0.06), cornerRadius: r * 0.03),
-                       with: .color(Color(hex: col)))
+            smile.addArc(center: CGPoint(x: 0, y: -r * 0.42), radius: r * 0.11, startAngle: .degrees(20), endAngle: .degrees(160), clockwise: false)
+            g.stroke(smile, with: .color(white), style: icing)
+            for (y, col) in [(CGFloat(-0.06), c), (0.18, Color(hex: 0x3E9E4F))] {
+                g.fill(circle(0, y * r, r * 0.085), with: .color(col))
+                g.fill(circle(-r * 0.025, (y - 0.03) * r, r * 0.025), with: .color(white.opacity(0.8)))
             }
+        case .cookie:
+            // a star-shaped gingerbread cookie with a baked edge, an icing outline and a candy in the middle
+            func star(_ ro: CGFloat, _ ri: CGFloat) -> Path {
+                var p = Path()
+                for i in 0..<10 {
+                    let rad = (i % 2 == 0 ? ro : ri) * r, a = Double(i) * .pi / 5
+                    let pt = CGPoint(x: rad * CGFloat(sin(a)), y: -rad * CGFloat(cos(a)))
+                    if i == 0 { p.move(to: pt) } else { p.addLine(to: pt) }
+                }
+                p.closeSubpath()
+                return p
+            }
+            let outer = star(0.85, 0.42)
+            g.stroke(outer, with: .color(Color(hex: 0x8A4E22)), style: StrokeStyle(lineWidth: r * 0.22, lineJoin: .round))
+            g.stroke(outer, with: .color(Color(hex: 0xD08A48)), style: StrokeStyle(lineWidth: r * 0.12, lineJoin: .round))
+            g.fill(outer, with: .color(Color(hex: 0xD08A48)))
+            g.stroke(star(0.58, 0.29), with: .color(.white), style: StrokeStyle(lineWidth: max(1, r * 0.06), lineCap: .round, lineJoin: .round))
+            g.fill(circle(0, 0, r * 0.12), with: .color(c))
         case .wreath:
             // a green ring with berries and a bow
             let pine = Color(hex: 0x3E8E4F), dark = Color(hex: 0x2A6B3A)
