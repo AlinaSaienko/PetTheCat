@@ -44,6 +44,8 @@ struct ContentView: View {
     @State private var magicSoundTimer: Double = 0
     /// Northern Lights: how strongly the sky glows (rises while petting, fades after)
     @State private var skyGlow: CGFloat = 0
+    /// Northern Lights: this time's colour mix (a new one each time the sky lights up again)
+    @State private var skyColors: [UInt32] = AuroraSky.palettes[0]
     /// seconds of purring since the last treat (a treat per purring minute)
     @State private var purrSeconds: Double = 0
     @State private var showMagic = false
@@ -102,7 +104,7 @@ struct ContentView: View {
                 }
                 if let m = magic, m.backdrop, skyGlow > 0.01 {
                     Canvas { ctx, size in
-                        AuroraSky.draw(in: ctx, size: size, time: reduceMotion ? 0.9 : clock, strength: skyGlow, colors: m.colors)
+                        AuroraSky.draw(in: ctx, size: size, time: reduceMotion ? 0.9 : clock, strength: skyGlow, colors: skyColors)
                     }
                     .ignoresSafeArea()
                     .allowsHitTesting(false)
@@ -635,6 +637,10 @@ struct ContentView: View {
         // Northern Lights: the sky lights up as the cat purrs and fades slowly after
         if magic?.backdrop == true {
             let want: CGFloat = touching && irritation < 0.5 ? min(1, 0.35 + level * 0.9) : 0
+            // lighting up from dark: pick a different colour mix from last time
+            if want > 0, skyGlow < 0.02 {
+                skyColors = AuroraSky.palettes.filter { $0 != skyColors }.randomElement() ?? skyColors
+            }
             skyGlow += (want - skyGlow) * (want > skyGlow ? 0.03 : 0.012)
         } else {
             skyGlow = 0

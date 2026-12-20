@@ -598,7 +598,9 @@ struct MagicStage: View {
                 TimelineView(.animation(paused: reduceMotion)) { tl in
                     Canvas { ctx, size in
                         let t = reduceMotion ? 0.9 : tl.date.timeIntervalSinceReferenceDate
-                        AuroraSky.draw(in: ctx, size: size, time: t, strength: 1, colors: magic.colors)
+                        // the preview shows a new colour mix every few seconds
+                        let mix = AuroraSky.palettes[Int(t / 5) % AuroraSky.palettes.count]
+                        AuroraSky.draw(in: ctx, size: size, time: t, strength: 1, colors: mix)
                     }
                 }
                 .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))

@@ -743,24 +743,35 @@ struct PetSparkle {
 /// Northern Lights: waving curtains of polar light across the whole sky behind the cat.
 /// Drawn as thin vertical rays (bright at the top, fading down) under a dusky night tint. No blur, so it stays smooth.
 enum AuroraSky {
+    /// colour mixes for the light; each petting picks one at random, so it looks different every time
+    static let palettes: [[UInt32]] = [
+        [0x5EE6A8, 0x4FD6E0, 0xA07BFF],   // classic green, teal, violet
+        [0xFF8AD0, 0xA07BFF, 0x6FA8FF],   // pink, violet, blue
+        [0x4FE0C8, 0x5F9DFF, 0x9C7BFF],   // aqua, blue, indigo
+        [0x7DFFB2, 0xE4FF7A, 0xFF9AD5],   // mint, lime, pink
+        [0xC58BFF, 0xFF8FB8, 0xFFC08A],   // lilac, rose, peach
+        [0x3FE0A0, 0x56D8FF, 0xF07BFF],   // emerald, cyan, magenta
+    ]
+
     /// `strength` 0...1 fades it in and out; `time` in seconds keeps it waving.
     static func draw(in ctx: GraphicsContext, size: CGSize, time t: Double, strength: CGFloat, colors: [UInt32]) {
-        guard strength > 0.01, size.width > 0 else { return }
+        guard strength > 0.01, size.width > 0, !colors.isEmpty else { return }
         let w = size.width, h = size.height
         let k = Double(strength)
-        // a night sky coming down from the top, so the light shows on the light background too
+        // a light dusk tint from the top, just enough for the light to show on the cream background
         ctx.fill(Path(CGRect(origin: .zero, size: size)), with: .linearGradient(Gradient(stops: [
-            .init(color: Color(hex: 0x141B3A).opacity(0.82 * k), location: 0),
-            .init(color: Color(hex: 0x1E2A55).opacity(0.62 * k), location: 0.45),
-            .init(color: Color(hex: 0x1E2A55).opacity(0), location: 0.85)]),
+            .init(color: Color(hex: 0x1E2A55).opacity(0.5 * k), location: 0),
+            .init(color: Color(hex: 0x2A3A6E).opacity(0.28 * k), location: 0.38),
+            .init(color: Color(hex: 0x2A3A6E).opacity(0), location: 0.72)]),
             startPoint: .zero, endPoint: CGPoint(x: 0, y: h)))
-        // three ribbons in the magic's first colours, each waving on its own
+        // three soft ribbons, each waving slowly on its own
         let ribbons: [(base: CGFloat, height: CGFloat, color: UInt32, speed: Double, wave: Double)] = [
-            (0.10, 0.34, colors[0], 0.35, 1.6),
-            (0.20, 0.30, colors[min(1, colors.count - 1)], -0.27, 2.2),
-            (0.05, 0.26, colors[min(2, colors.count - 1)], 0.21, 1.2),
+            (0.08, 0.36, colors[0], 0.22, 1.3),
+            (0.17, 0.30, colors[min(1, colors.count - 1)], -0.17, 1.8),
+            (0.03, 0.28, colors[min(2, colors.count - 1)], 0.13, 1.0),
         ]
-        let columns = 64
+        // many narrow columns with gentle changes between them, so it reads as one smooth veil
+        let columns = 96
         let cw = w / CGFloat(columns)
         var g = ctx
         g.blendMode = .plusLighter
@@ -770,19 +781,18 @@ enum AuroraSky {
             for i in 0...columns {
                 let x = CGFloat(i) * cw
                 let u = Double(x / w)
-                // the curtain's top edge waves; rays brighten and dim like folds of light
-                let top = h * (rb.base + 0.07 * CGFloat(sin(u * .pi * 2 * rb.wave + t * rb.speed * 2 + phase))
-                               + 0.03 * CGFloat(sin(u * .pi * 7 + t * 0.9 + phase)))
-                let len = h * rb.height * CGFloat(0.75 + 0.25 * sin(u * .pi * 3 + t * 0.5 + phase))
-                let ray = 0.55 + 0.45 * sin(u * 31 + t * 1.3 * rb.speed * 3 + phase) * sin(u * 13 - t * 0.7 + phase)
-                // fade out at the screen's sides a little
-                let edge = min(1, min(u, 1 - u) * 6 + 0.25)
-                let a = k * ray * edge * 0.75
-                guard a > 0.02 else { continue }
-                g.fill(Path(CGRect(x: x - cw * 0.5, y: top, width: cw + 0.6, height: len)),
+                let top = h * (rb.base + 0.06 * CGFloat(sin(u * .pi * 2 * rb.wave + t * rb.speed * 2 + phase))
+                               + 0.015 * CGFloat(sin(u * .pi * 5 + t * 0.5 + phase)))
+                let len = h * rb.height * CGFloat(0.8 + 0.2 * sin(u * .pi * 2.5 + t * 0.35 + phase))
+                // soft folds: slow, wide brightening and dimming instead of sharp rays
+                let fold = 0.7 + 0.3 * sin(u * 9 + t * rb.speed * 2.5 + phase)
+                let edge = min(1, min(u, 1 - u) * 5 + 0.2)
+                let a = k * fold * edge * 0.42
+                guard a > 0.015 else { continue }
+                g.fill(Path(CGRect(x: x - cw * 0.5, y: top, width: cw, height: len)),
                        with: .linearGradient(Gradient(stops: [.init(color: c.opacity(0), location: 0),
-                                                              .init(color: c.opacity(a), location: 0.12),
-                                                              .init(color: c.opacity(a * 0.45), location: 0.5),
+                                                              .init(color: c.opacity(a), location: 0.25),
+                                                              .init(color: c.opacity(a * 0.5), location: 0.55),
                                                               .init(color: c.opacity(0), location: 1)]),
                                              startPoint: CGPoint(x: x, y: top), endPoint: CGPoint(x: x, y: top + len)))
             }
