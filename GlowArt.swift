@@ -383,7 +383,7 @@ struct PetSparkle {
     var star: Bool
 
     /// at most this many on screen, so the cat stays smooth
-    static let cap = 110
+    static let cap = 80
 
     /// A new sparkle at the finger, flying up and out.
     static func make(at p: CGPoint, colors: [UInt32], burst: Bool = false) -> PetSparkle {
@@ -417,20 +417,17 @@ struct PetSparkle {
             let tw = 0.7 + 0.3 * sin(s.age * 16 + s.beat)
             return (fade, s.size * CGFloat(tw) * CGFloat(1 - 0.3 * t))
         }
-        // a soft coloured glow behind them all
-        ctx.drawLayer { l in
-            l.addFilter(.blur(radius: 6))
-            for s in list {
-                let (fade, r) = look(s)
-                l.fill(Path(ellipseIn: CGRect(x: s.x - r, y: s.y - r, width: r * 2, height: r * 2)),
-                       with: .color(Color(hex: s.color).opacity(0.5 * fade)))
-            }
-        }
         for s in list {
             let (fade, r) = look(s)
             var g = ctx
             g.opacity = fade
             g.translateBy(x: s.x, y: s.y)
+            // a soft coloured glow behind it: a radial gradient, not a blur, which made the
+            // annoyed face lag on Glow Fluff (a full-screen blur pass every frame)
+            let glow = r * 1.5
+            g.fill(Path(ellipseIn: CGRect(x: -glow, y: -glow, width: glow * 2, height: glow * 2)),
+                   with: .radialGradient(Gradient(colors: [Color(hex: s.color).opacity(0.5), Color(hex: s.color).opacity(0)]),
+                                         center: .zero, startRadius: 0, endRadius: glow))
             if s.star {
                 g.rotate(by: .radians(s.spin * s.age))
                 g.fill(ArtRender.sparkle(.zero, r), with: .color(Color(hex: s.color)))
