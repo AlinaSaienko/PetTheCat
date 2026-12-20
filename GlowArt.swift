@@ -668,11 +668,16 @@ struct PetSparkle {
                                                                   .init(color: c.opacity(0), location: 1)]),
                                                startPoint: CGPoint(x: 0, y: -r * 1.2), endPoint: CGPoint(x: 0, y: r * 1.05)))
         case .firefly:
-            // a warm glowing dot
-            g.fill(circle(0, 0, r * 1.6), with: .radialGradient(Gradient(colors: [c.opacity(0.75), c.opacity(0)]),
-                                                               center: .zero, startRadius: 0, endRadius: r * 1.6))
-            g.fill(circle(0, 0, r * 0.32), with: .color(c))
-            g.fill(circle(0, 0, r * 0.16), with: .color(.white))
+            // a glowing firefly: a wide soft halo, a bright inner glow, a little light cross and a white-hot centre
+            g.fill(circle(0, 0, r * 2.2), with: .radialGradient(Gradient(colors: [c.opacity(0.55), c.opacity(0.18), c.opacity(0)]),
+                                                               center: .zero, startRadius: 0, endRadius: r * 2.2))
+            g.fill(circle(0, 0, r * 0.8), with: .radialGradient(Gradient(colors: [.white, c, c.opacity(0)]),
+                                                               center: .zero, startRadius: 0, endRadius: r * 0.8))
+            var glint = Path()
+            glint.move(to: CGPoint(x: -r * 1.1, y: 0)); glint.addLine(to: CGPoint(x: r * 1.1, y: 0))
+            glint.move(to: CGPoint(x: 0, y: -r * 1.1)); glint.addLine(to: CGPoint(x: 0, y: r * 1.1))
+            g.stroke(glint, with: .color(c.opacity(0.8)), style: StrokeStyle(lineWidth: max(1, r * 0.1), lineCap: .round))
+            g.fill(circle(0, 0, r * 0.22), with: .color(.white))
         case .marshmallow:
             // a soft little cylinder, lit from the top
             let body = CGRect(x: -r * 0.6, y: -r * 0.35, width: r * 1.2, height: r * 0.9)
