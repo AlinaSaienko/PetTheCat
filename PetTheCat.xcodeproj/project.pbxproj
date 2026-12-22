@@ -7,7 +7,6 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
-		F2000000000000000000F010 /* TailBend.metal in Sources */ = {isa = PBXBuildFile; fileRef = F1000000000000000000F010 /* TailBend.metal */; };
 		29A1272530B4E49600AB09A3 /* PetTheCatApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 29A1272330B4E49600AB09A3 /* PetTheCatApp.swift */; };
 		29A1272630B4E49600AB09A3 /* FurField.swift in Sources */ = {isa = PBXBuildFile; fileRef = 29A1272230B4E49600AB09A3 /* FurField.swift */; };
 		29A1272730B4E49600AB09A3 /* Purr.swift in Sources */ = {isa = PBXBuildFile; fileRef = 29A1272430B4E49600AB09A3 /* Purr.swift */; };
@@ -37,6 +36,7 @@
 		F2000000000000000000F005 /* ShopView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1000000000000000000F004 /* ShopView.swift */; };
 		F2000000000000000000F006 /* GlowArt.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = F1000000000000000000F005 /* GlowArt.xcassets */; };
 		F2000000000000000000F007 /* GlowArt.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = F1000000000000000000F005 /* GlowArt.xcassets */; };
+		F2000000000000000000F010 /* TailBend.metal in Sources */ = {isa = PBXBuildFile; fileRef = F1000000000000000000F010 /* TailBend.metal */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -71,7 +71,6 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
-		F1000000000000000000F010 /* TailBend.metal */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.metal; path = TailBend.metal; sourceTree = "<group>"; };
 		29A1272130B4E49600AB09A3 /* ContentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentView.swift; sourceTree = "<group>"; };
 		29A1272230B4E49600AB09A3 /* FurField.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FurField.swift; sourceTree = "<group>"; };
 		29A1272330B4E49600AB09A3 /* PetTheCatApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PetTheCatApp.swift; sourceTree = "<group>"; };
@@ -101,6 +100,7 @@
 		F1000000000000000000F004 /* ShopView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShopView.swift; sourceTree = "<group>"; };
 		F1000000000000000000F005 /* GlowArt.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = GlowArt.xcassets; sourceTree = "<group>"; };
 		F1000000000000000000F006 /* PocketPurr.storekit */ = {isa = PBXFileReference; lastKnownFileType = text; path = PocketPurr.storekit; sourceTree = "<group>"; };
+		F1000000000000000000F010 /* TailBend.metal */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.metal; path = TailBend.metal; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -440,7 +440,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.2;
+				MARKETING_VERSION = 1.3;
 				PRODUCT_BUNDLE_IDENTIFIER = com.alinasaienko.PetTheCat;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
@@ -471,7 +471,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.2;
+				MARKETING_VERSION = 1.3;
 				PRODUCT_BUNDLE_IDENTIFIER = com.alinasaienko.PetTheCat;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
@@ -500,7 +500,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				MARKETING_VERSION = 1.2;
+				MARKETING_VERSION = 1.3;
 				PRODUCT_BUNDLE_IDENTIFIER = com.alinasaienko.PetTheCat.Widget;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;
@@ -531,7 +531,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				MARKETING_VERSION = 1.2;
+				MARKETING_VERSION = 1.3;
 				PRODUCT_BUNDLE_IDENTIFIER = com.alinasaienko.PetTheCat.Widget;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;
