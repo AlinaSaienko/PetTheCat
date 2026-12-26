@@ -1245,7 +1245,9 @@ struct CozyCornerView: View {
                         ForEach(CozyItem.on(spot)) { i in itemTile(i) }
                     }
                 }
-                Text("Each cat has its own corner: pick a room and things for \(cat.name), then switch cats to set up the next one. Bought rooms and things are yours to keep and work for every cat. Tap the toy to play.")
+                Text(schedule.cozyOpen("rooms")
+                     ? "Each cat has its own corner: pick a room and things for \(cat.name), then switch cats to set up the next one. Bought rooms and things are yours to keep and work for every cat. Tap the toy to play."
+                     : "Each cat has its own corner: pick things for \(cat.name), then switch cats to set up the next one. Bought things are yours to keep and work for every cat. Tap the toy to play.")
                     .font(.system(size: 12))
                     .foregroundColor(Palette.muted)
                     .multilineTextAlignment(.center)
@@ -1299,7 +1301,7 @@ struct CozyCornerView: View {
         .overlay(RoundedRectangle(cornerRadius: 26).strokeBorder(Palette.outlineButton.opacity(0.5), lineWidth: 1))
         .frame(maxWidth: .infinity)
         .overlay(alignment: .bottom) {
-            Text("\(cat.name) · \(previewRoom?.name ?? "No room")")
+            Text(schedule.cozyStarted("rooms") ? "\(cat.name) · \(previewRoom?.name ?? "No room")" : cat.name)
                 .font(.system(size: 12, weight: .heavy))
                 .foregroundColor(.white)
                 .padding(.horizontal, 10).padding(.vertical, 5)

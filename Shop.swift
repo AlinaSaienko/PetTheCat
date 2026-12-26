@@ -108,7 +108,11 @@ final class Shop: ObservableObject {
     /// Buys a treat pack. The treats are added in handle(_:) once StoreKit confirms the purchase.
     func buyTreats(_ id: String) async -> Bool {
         guard let product = productsByID[id] else {
+            #if DEBUG
             notice = "Treat packs aren't on sale yet: the App Store didn't return them. Either they aren't set up in App Store Connect yet, the phone is offline, or (in Xcode) the scheme isn't using PocketPurr.storekit."
+            #else
+            notice = "Treat packs aren't available right now. Please try again later."
+            #endif
             loaded = false
             Task { await refresh() }
             return false
@@ -136,7 +140,11 @@ final class Shop: ObservableObject {
     private func buy(_ product: Product?, _ s: Series) async -> Bool {
         guard let product else {
             let name = s.paid?.boxName ?? "Boxes"
+            #if DEBUG
             notice = "\(name)es aren't on sale yet. The App Store didn't return this box and pass: either they aren't set up in App Store Connect yet, the phone is offline, or (in Xcode) the scheme isn't using PocketPurr.storekit."
+            #else
+            notice = "\(name)es aren't available right now. Please try again later."
+            #endif
             loaded = false
             Task { await refresh() }
             return false
