@@ -20,15 +20,19 @@ def aligned(orig, path, E, mouth):
     if cc < 0.97 or shift > 14: raise SystemExit(path + ': the cat itself moved, make this face again')
     return cv2.warpAffine(im, M, (W, H), flags=cv2.INTER_CUBIC + cv2.WARP_INVERSE_MAP, borderMode=cv2.BORDER_REPLICATE)
 
-def changed(orig, im, E, mouth, thr=9, grow=7):
+def changed(orig, im, E, mouth, grow=7):
     """where the face really differs from the approved picture (eyes, lids, brows, mouth and the fur round them)"""
     H, W = orig.shape[:2]
     d = np.abs(cv2.GaussianBlur(f32(im), (0, 0), 3) - cv2.GaussianBlur(f32(orig), (0, 0), 3))
     d = d.max(2)
+    # brows on black fur differ only a little: look closer on dark cats
+    x0, x1, y0 = E[0][0], E[1][0], min(e[1] - e[3] for e in E)
+    dark = np.median(orig[y0 - 60:y0, x0:x1]) < 60
+    thr, strong = (4, 9) if dark else (9, 26)
     zone = np.zeros((H, W), np.uint8)
     for x, y, rx, ry in E: cv2.ellipse(zone, (x, y - 24), (rx + 46, ry + 80), 0, 0, 360, 1, -1)
     cv2.rectangle(zone, (mouth[0] - 25, mouth[1] - 14), (mouth[2] + 25, mouth[3] + 45), 1, -1)
-    core = ((d > 26) & (zone > 0)).astype(np.uint8)
+    core = ((d > strong) & (zone > 0)).astype(np.uint8)
     m = ((d > thr) & (zone > 0)).astype(np.uint8)
     n, lb, st, _ = cv2.connectedComponentsWithStats(m)
     out = np.zeros_like(m)
@@ -40,10 +44,13 @@ def changed(orig, im, E, mouth, thr=9, grow=7):
 def match(orig, im, m):
     """im inside m with its colours eased to the approved picture's along the edge of m, so no patch shows"""
     m = cv2.dilate(m, EL(3)); ring = (cv2.dilate(m, EL(9)) > 0) & (m == 0)
-    diff = np.where(ring[..., None], f32(orig) - f32(im), 0); w = ring.astype(np.float32)
+    diff = cv2.GaussianBlur(f32(orig), (0, 0), 3) - cv2.GaussianBlur(f32(im), (0, 0), 3)
+    ring &= np.abs(diff).max(2) < 25   # not a whisker or lash that moved
+    mid = np.median(diff[ring], 0); w = ring.astype(np.float32)
     s = cv2.GaussianBlur(w, (0, 0), 22)[..., None]
-    corr = cv2.GaussianBlur(diff, (0, 0), 22) / np.maximum(s, 1e-4)
-    return np.clip(f32(im) + np.clip(corr, -25, 25), 0, 255)
+    # far from the edge of m the shift settles to the usual one, instead of copying one odd spot of the edge
+    corr = (cv2.GaussianBlur(np.where(ring[..., None], diff, 0), (0, 0), 22) + 0.05 * mid) / (s + 0.05)
+    return np.clip(f32(im) + np.clip(corr, -15, 15), 0, 255)
 
 def soft(m, s=2.5): return cv2.GaussianBlur(m.astype(np.float32), (0, 0), s)
 
