@@ -264,6 +264,33 @@ final class CollectionRulesTests: XCTestCase {
         for id in Catalog.christmas.designs { XCTAssertFalse(d.isOwned(id)) }
     }
 
+    func testBonusBoxIsLabelledOnceForFreeAndPaidBoxes() {
+        var d = CollectionData()
+        d.unopened = 4
+        for _ in 0..<2 { XCTAssertFalse(d.recordOpened("elf").fromBonus) }
+        XCTAssertEqual(d.bonusWaiting(Catalog.boxSeries), 0, "saved daily boxes are not bonus boxes")
+        XCTAssertFalse(d.recordOpened("elf").fromBonus)     // the 3rd Elf earns one
+        XCTAssertEqual(d.bonusWaiting(Catalog.boxSeries), 1)
+        XCTAssertEqual(d.unopened, 2)
+        XCTAssertTrue(d.recordOpened("cocoa").fromBonus)
+        XCTAssertFalse(d.recordOpened("frost").fromBonus, "the box left is a daily one")
+
+        var g = CollectionData()
+        g.glowBoxTx = ["1", "2", "3"]
+        for _ in 0..<3 { XCTAssertFalse(g.recordGlowOpened("peach").fromBonus) }
+        XCTAssertEqual(g.bonusWaiting(Catalog.glow), 1)
+        XCTAssertTrue(g.recordGlowOpened("mint").fromBonus)
+        XCTAssertEqual(g.bonusWaiting(Catalog.glow), 0)
+    }
+
+    func testOldSavesDoNotGuessBonusBoxes() {
+        var d = CollectionData()
+        d.owned = ["elf": 3]
+        d.unopened = 2
+        XCTAssertEqual(d.bonusWaiting(Catalog.boxSeries), 0)
+        XCTAssertFalse(d.recordOpened("cocoa").fromBonus)
+    }
+
     func testUpgradeFromV1KeepsSelectedCat() {
         for (i, b) in Breed.classic.enumerated() {
             let d = CollectionData.upgradingFromV1(breedIndex: i)

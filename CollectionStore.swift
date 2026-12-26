@@ -95,6 +95,8 @@ struct OpenedBox: Equatable {
     let bonusEarned: Bool
     /// copies of this cat towards its next bonus box (1…3; a bonus comes at 3, 6, 9 …)
     let duplicateProgress: Int
+    /// this box was itself a bonus box
+    var fromBonus = false
 }
 
 extension CollectionData {
@@ -127,17 +129,20 @@ extension CollectionData {
     /// Records an opened box of a paid series. Its unopened boxes are worked out from what was earned
     /// (see earned(_:)), so the bonus for a 3rd copy shows up there by itself.
     mutating func recordPaidOpened(_ id: String, in s: Series) -> OpenedBox {
+        let fromBonus = takeBonusBox(s)
         setOpened(openedBoxes(s) + 1, last: id, s)
         opened += 1
         let n = (owned[id] ?? 0) + 1
         owned[id] = n
         let bonus = n % Self.copiesForBonus == 0
         let progress = bonus ? Self.copiesForBonus : n % Self.copiesForBonus
-        return OpenedBox(id: id, isDuplicate: n > 1, count: n, bonusEarned: bonus, duplicateProgress: progress)
+        return OpenedBox(id: id, isDuplicate: n > 1, count: n, bonusEarned: bonus, duplicateProgress: progress,
+                         fromBonus: fromBonus)
     }
 
     /// Records an opened box. The 3rd copy of the same cat (and the 6th, 9th …) gives a bonus box.
     mutating func recordOpened(_ id: String) -> OpenedBox {
+        let fromBonus = takeBonusBox(Catalog.boxSeries)
         unopened = max(0, unopened - 1)
         opened += 1
         lastOpened = id
@@ -146,7 +151,8 @@ extension CollectionData {
         let bonus = n % Self.copiesForBonus == 0
         if bonus { unopened += 1 }
         let progress = n % Self.copiesForBonus == 0 ? Self.copiesForBonus : n % Self.copiesForBonus
-        return OpenedBox(id: id, isDuplicate: n > 1, count: n, bonusEarned: bonus, duplicateProgress: progress)
+        return OpenedBox(id: id, isDuplicate: n > 1, count: n, bonusEarned: bonus, duplicateProgress: progress,
+                         fromBonus: fromBonus)
     }
 }
 
@@ -197,6 +203,7 @@ final class CollectionStore: ObservableObject {
     var paidUnopened: Int { Catalog.paid.reduce(0) { $0 + data.unopened($1) } }
     var totalUnopened: Int { data.unopened + paidUnopened }
     func unopened(_ s: Series) -> Int { s.paid != nil ? data.unopened(s) : data.unopened }
+    func bonusWaiting(_ s: Series) -> Int { data.bonusWaiting(s) }
     /// the series whose box the gift button opens: free Christmas boxes first, then paid series in release order
     var nextBoxSeries: Series {
         if data.unopened > 0 { return series }
@@ -522,6 +529,9 @@ final class CollectionStore: ObservableObject {
             var m = d.copyPick ?? [:]
             for (k, v) in r where v.count == 2 && (m[k]?.count != 2 || v[1] > m[k]![1]) { m[k] = v }
             d.copyPick = m
+        }
+        if let r = remote.bonusOpened {
+            d.bonusOpened = (d.bonusOpened ?? [:]).merging(r) { max($0, $1) }
         }
         if d.playerID == nil { d.playerID = remote.playerID }
         if let r = remote.magic { d.magic = d.magicData.merged(with: r) }

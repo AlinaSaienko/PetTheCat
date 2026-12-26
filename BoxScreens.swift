@@ -265,7 +265,9 @@ struct BoxPopupView: View {
                 }
                 }
                 .frame(height: 210)
+                .overlay { if isBonus { ConfettiBurst(colors: ConfettiBurst.colors(series), count: 60) } }
                 .clipShape(RoundedRectangle(cornerRadius: 20))
+                .overlay(alignment: .top) { if isBonus { BonusTag().padding(.top, 12) } }
 
                 Text(title ?? defaultTitle)
                     .font(.system(size: 27, weight: .heavy))
@@ -273,10 +275,11 @@ struct BoxPopupView: View {
                     .foregroundColor(Palette.ink)
                     .padding(.top, 4)
                     .accessibilityAddTraits(.isHeader)
-                Text(subtitle ?? "1 of \(series.designs.count) \(paid ? series.name : "Christmas") cats inside")
+                Text(subtitle ?? defaultSubtitle)
                     .font(.system(size: 15))
                     .multilineTextAlignment(.center)
                     .foregroundColor(Palette.muted)
+                    .fixedSize(horizontal: false, vertical: true)
                     .padding(.top, -6)
 
                 SeriesCardView(store: store, series: series)
@@ -314,8 +317,30 @@ struct BoxPopupView: View {
 
     private var defaultTitle: String {
         let n = store.unopened(series)
+        if isBonus { return "Bonus box!" }
         if let p = series.paid { return n > 1 ? "\(n) \(p.boxName)es are here" : "Your \(p.boxName) is here" }
         return n > 1 ? "\(n) Christmas boxes arrived" : "A Christmas box arrived"
+    }
+
+    /// the next box to open is a bonus box
+    private var isBonus: Bool { store.bonusWaiting(series) > 0 }
+
+    /// Says why there is an extra box, or why several wait at once.
+    private var defaultSubtitle: String {
+        let n = store.unopened(series)
+        if isBonus {
+            return "An extra free box, because you got the same cat 3 times"
+                + (n > 1 ? "\n+ \(n - 1) more waiting" : "")
+        }
+        guard n > 1 else { return "1 of \(series.designs.count) \(paid ? series.name : "Christmas") cats inside" }
+        if let p = series.paid {
+            return store.data.boxTx(series).isEmpty && !store.data.passBoxes(series).isEmpty
+                ? "Your \(p.passName) boxes wait here until you open them"
+                : "Your boxes wait here until you open them"
+        }
+        return store.data.opened == 0
+            ? "A welcome gift and your free daily boxes"
+            : "Your free boxes wait here until you open them"
     }
 }
 
@@ -366,7 +391,7 @@ struct BoxOpeningView: View {
                 BoxPopupView(store: store,
                              series: series,
                              title: "Bonus box!",
-                             subtitle: "That's your 3rd \(name) — here's a free box",
+                             subtitle: "That's your \(ordinal(result?.count ?? 3)) \(name), so you get an extra box for free",
                              onOpen: {
                                  showBonus = false
                                  taps = 0
@@ -400,10 +425,22 @@ struct BoxOpeningView: View {
             }
             .padding(.horizontal, 12)
 
+            Group {
+                if store.bonusWaiting(series) > 0 {
+                    BonusTag()
+                } else if store.unopened(series) > 1 {
+                    let more = store.unopened(series) - 1
+                    Text("\(more) more \(more == 1 ? "box" : "boxes") waiting after this one")
+                        .font(.system(size: 14, weight: .bold))
+                        .foregroundColor(Color(hex: 0xD8CDE2))
+                }
+            }
+            .frame(height: 34)
+            .padding(.top, 14)
             Text(taps == 0 ? "Tap the box" : taps == 1 ? "Again!" : "One more!")
                 .font(.system(size: 34, weight: .heavy))
                 .foregroundColor(.white)
-                .padding(.top, 60)
+                .padding(.top, 12)
             Text(3 - taps == 1 ? "1 more tap to open" : "\(3 - taps) taps to open")
                 .font(.system(size: 16))
                 .foregroundColor(Color(hex: 0xD8CDE2))
@@ -523,7 +560,7 @@ struct BoxOpeningView: View {
                 .accessibilityHidden(true)
             }
             VStack(spacing: 0) {
-                Text(r.isDuplicate ? "Duplicate ×\(r.count)" : secret ? "Secret cat!" : "New cat!")
+                Text((r.fromBonus ? "Bonus · " : "") + (r.isDuplicate ? "Duplicate ×\(r.count)" : secret ? "Secret cat!" : "New cat!"))
                     .font(.system(size: 18, weight: .heavy))
                     .kerning(0.4)
                     .padding(.horizontal, 18).padding(.vertical, 8)
@@ -573,6 +610,77 @@ struct BoxOpeningView: View {
                 .padding(.horizontal, 20)
                 .padding(.bottom, 24)
             }
+            // every cat gets confetti; bonus boxes and the secret cat get more
+            ConfettiBurst(colors: ConfettiBurst.colors(series), count: secret || r.fromBonus ? 80 : 50)
+                .ignoresSafeArea()
+        }
+    }
+}
+
+/// Marks a box as an extra one.
+struct BonusTag: View {
+    var body: some View {
+        Label("BONUS BOX · EXTRA CAT", systemImage: "gift.fill")
+            .font(.system(size: 13, weight: .heavy))
+            .foregroundColor(Palette.night)
+            .padding(.horizontal, 14)
+            .frame(height: 32)
+            .background(Capsule().fill(Palette.gold))
+            .accessibilityLabel("Bonus box, an extra cat")
+    }
+}
+
+/// One burst of confetti and glitter from the middle of the view that then flutters down.
+/// Drawn with the Pet Magic particles. Nothing is shown with Reduce Motion.
+struct ConfettiBurst: View {
+    var colors: [UInt32]
+    var count: Int
+    @State private var start = Date()
+    @State private var pieces: [PetSparkle] = []
+    @State private var done = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    static func colors(_ s: Series) -> [UInt32] {
+        s.isFree ? [0xE5484D, 0x3FA66B, 0xFFD166, 0xFFFFFF, 0x7CC4F0]
+                 : [0xFF8FB8, 0xFFD166, 0x7FE3C4, 0xB79BFF, 0x7CC4F0]
+    }
+
+    var body: some View {
+        TimelineView(.animation(paused: done || reduceMotion)) { tl in
+            Canvas { ctx, size in
+                guard !done, !reduceMotion else { return }
+                PetSparkle.draw(frame(at: tl.date.timeIntervalSince(start), in: size), in: ctx)
+            }
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+        .onAppear {
+            guard !reduceMotion else { return }
+            start = Date()
+            pieces = (0..<count).map { i in
+                // vx, vy: how far a piece flies, as a part of the view's width and height
+                PetSparkle(x: 0.5, y: 0.42, vx: .random(in: -0.65...0.65), vy: .random(in: -0.5...0.12),
+                           life: .random(in: 2.4...3.8), size: i % 2 == 0 ? .random(in: 9...15) : .random(in: 5...11),
+                           color: colors[i % colors.count], spin: .random(in: -3...3), beat: .random(in: 0...6.3),
+                           shape: i % 2 == 0 ? .confetti : i % 4 == 1 ? .twinkle : .star)
+            }
+        }
+        .task {
+            try? await Task.sleep(nanoseconds: 4_000_000_000)
+            done = true
+        }
+    }
+
+    /// Out fast, then slowly down with a little sway.
+    private func frame(at t: Double, in size: CGSize) -> [PetSparkle] {
+        pieces.compactMap { p in
+            guard t >= 0, t < p.life else { return nil }
+            var s = p
+            let out = CGFloat(1 - exp(-3.2 * t))
+            s.age = t
+            s.x = (p.x + p.vx * out) * size.width + CGFloat(sin(t * 2.4 + p.beat)) * 10
+            s.y = (p.y + p.vy * out + 0.05 * CGFloat(t * t)) * size.height
+            return s
         }
     }
 }

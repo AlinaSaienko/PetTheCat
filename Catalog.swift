@@ -228,6 +228,9 @@ struct CollectionData: Codable, Equatable {
     /// cat id → [copy the player picked on its looks screen, how many they had then].
     /// A cat shows its newest copy's look unless the player picked another one since that copy came.
     var copyPick: [String: [Int]]?
+    /// series id → how many of its bonus boxes have been opened, so a waiting bonus box can be labelled.
+    /// Missing (older saves): the bonuses earned so far count as opened, because nobody knows which box was one.
+    var bonusOpened: [String: Int]?
     /// Pet Magic and treats (1.3). Optional so older saved data still loads; merged key by key (see MagicData).
     var magic: MagicData?
 
@@ -274,10 +277,26 @@ struct CollectionData: Codable, Equatable {
     func earned(_ s: Series) -> Int {
         let bought = boxTx(s).count
         let pass = passBoxes(s).values.reduce(0, +)
-        let bonus = s.designs.reduce(0) { $0 + (owned[$1] ?? 0) / 3 }   // 3rd copy = bonus box
-        return bought + pass + gifts(s) + bonus
+        return bought + pass + gifts(s) + bonusEarned(s)
     }
     func unopened(_ s: Series) -> Int { max(0, earned(s) - openedBoxes(s)) }
+
+    /// Bonus boxes a series has given so far: one for every 3rd copy of the same cat
+    func bonusEarned(_ s: Series) -> Int { s.designs.reduce(0) { $0 + (owned[$1] ?? 0) / 3 } }
+    /// How many of the boxes waiting are bonus boxes. They are opened before the others.
+    func bonusWaiting(_ s: Series) -> Int {
+        let earned = bonusEarned(s)
+        let waiting = s.paid != nil ? unopened(s) : unopened
+        return min(waiting, max(0, earned - (bonusOpened?[s.id] ?? earned)))
+    }
+    /// Call before recording an opened box: takes a bonus box if one waits, and says whether it did.
+    mutating func takeBonusBox(_ s: Series) -> Bool {
+        let isBonus = bonusWaiting(s) > 0
+        var m = bonusOpened ?? [:]
+        m[s.id] = (m[s.id] ?? bonusEarned(s)) + (isBonus ? 1 : 0)
+        bonusOpened = m
+        return isBonus
+    }
 
     func count(_ id: String) -> Int { Catalog.isClassic(id) ? 1 : (owned[id] ?? 0) }
     /// also takes a pick id: "cocoa#2" is owned once there are 2 Cocoas
