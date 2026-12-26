@@ -12,3 +12,8 @@ Set SRC/OUT/DBG at the top of paint.py. Face parts (closed eyes, open mouth, ann
 style sheet `sheet_glow.png`. Eye, nose and mouth spots per cat are in the table `C`; the measured spots the app
 needs (eyes, tail, ears, hinge, accent box) are printed and written to meta.json, then copied into `Painted.all`
 in GlowArt.swift.
+
+Own faces: put a cat's `<id>_purr.png`, `<id>_meow.png` and `<id>_annoyed.png` (edits of the approved picture, 1024 px)
+in the OWN folder and paint.py uses them instead of the Glow Fluff parts (own.py). It lines each up with the approved
+picture and stops if the cat itself moved. The fur round annoyed eyes is in `shush_mouth`, so that the hue turn of
+later copies colours only the eyes.

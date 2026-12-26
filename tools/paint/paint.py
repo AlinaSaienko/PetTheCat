@@ -3,8 +3,10 @@ Same frame as Glow Fluff / Wild Cubs: 1280 px = 320 design units, floor at y 242
 import sys, os, json, cv2, numpy as np
 sys.path.insert(0, os.path.dirname(__file__))
 from faces import *
+from own import own_faces
 
 SRC = '/home/user/pc/src/'; OUT = '/home/user/pc/layers/'; DBG = '/home/user/pc/dbg/'
+OWN = '/home/user/pc/own/'   # the cats' own painted faces, <id>_purr.png and so on
 os.makedirs(OUT, exist_ok=True)
 sheet = cv2.imread('/home/user/pc/sheet_glow.png')
 
@@ -193,6 +195,12 @@ for n in names:
     fx = int((E[0][0] + E[1][0]) / 2)
     # paint the eyes and mouth out with a smooth fill and fine fur grain (no copied stripes, no streaks)
     base = smooth_fill(src8, em | mm, two_tone=c.get('two_tone', False)).astype(np.float32)
+    own = None
+    if os.path.exists(f'{OWN}{n}_purr.png'):
+        own, furry = own_faces(src8, OWN, n, E, c['mouth'], lambda i, m: smooth_fill(i, m, two_tone=c.get('two_tone', False)))
+        # under the open eyes: the real painted fur of the closed-eyes picture
+        eh = cv2.GaussianBlur(cv2.dilate(em, np.ones((5, 5), np.uint8)).astype(np.float32), (0, 0), 2)[..., None]
+        base = base * (1 - eh) + furry * eh
     ys_, xs_ = np.where(A > 0.9)
     floor = ys_.max() - 6
     cx = fx
@@ -241,6 +249,8 @@ for n in names:
     shush_m = render_elems((H, W), [elem((1226, 470, 1308, 540), (1268, 470), (nose[0], nose[1] + 10), sc_s * 0.8, 'ellipse', solidify=True)])
     L = {'body': rgba(base, body_a), 'tail': rgba(col, tail_a), 'eyes': rgba(col, ef * A), 'mouth': rgba(col, mf * A),
          'purr': rgba(*purr), 'meow': rgba(*meow), 'shush_eyes': rgba(*shush_e), 'shush_mouth': rgba(*shush_m)}
+    if own:
+        for k_, (c_, a_) in own.items(): L[k_] = rgba(c_, a_ * A)
     if n in ACCENT:
         hsv = cv2.cvtColor(np.clip(col, 0, 255).astype(np.uint8), cv2.COLOR_BGR2HSV).astype(np.float32)
         Y, X = np.mgrid[0:H, 0:W]
