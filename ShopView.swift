@@ -1118,7 +1118,7 @@ struct CozyToy: View {
     var body: some View {
         let f = CozyLayout.frame(item, in: size)
         let lift = sin(hop * .pi) * f.height * 0.9
-        CozyContactShadow(frame: f).opacity(1 - 0.6 * sin(hop * .pi))
+        CozyContactShadow(frame: f).opacity(1 - 0.6 * Double(sin(hop * CGFloat.pi)))
         Image(item.art).resizable().scaledToFit()
             .frame(width: f.width, height: f.height)
             .rotationEffect(.degrees(Double(hop) * 360))
