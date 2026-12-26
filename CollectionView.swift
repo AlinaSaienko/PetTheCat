@@ -8,13 +8,15 @@ struct CollectionView: View {
     var onClose: () -> Void
 
     @State private var showOdds = false
+    /// the settings panel (theme)
+    @State private var settingsOpen = false
     /// the cat whose looks screen is open (a cat with ×2 or more)
     @State private var looksOf: String?
     /// the paid series whose odds sheet is open
     @State private var oddsSeries: String?
     @ObservedObject private var schedule = SaleSchedule.shared
     var onShop: () -> Void = {}
-    /// opens the Pet Magic shop
+    /// opens the store's Magic tab
     var onMagic: () -> Void = {}
     private let columns = [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)]
 
@@ -35,6 +37,21 @@ struct CollectionView: View {
         }
         .background(Palette.cream.ignoresSafeArea())
         .foregroundColor(Palette.ink)
+        .overlay(alignment: .topTrailing) {
+            if settingsOpen {
+                ZStack(alignment: .topTrailing) {
+                    // tap anywhere else to close
+                    Color.black.opacity(0.001).ignoresSafeArea()
+                        .onTapGesture { settingsOpen = false }
+                        .accessibilityHidden(true)
+                    ThemePanel(open: $settingsOpen)
+                        .padding(.trailing, 20)
+                        .padding(.top, 12 + 48 + 8)
+                }
+                .transition(.opacity.combined(with: .scale(scale: 0.92, anchor: .topTrailing)))
+            }
+        }
+        .animation(.easeOut(duration: 0.15), value: settingsOpen)
         .sheet(isPresented: $showOdds) { OddsSheet(store: store) }
         .fullScreenCover(isPresented: Binding(get: { looksOf != nil }, set: { if !$0 { looksOf = nil } })) {
             if let id = looksOf {
@@ -67,11 +84,19 @@ struct CollectionView: View {
                     .foregroundColor(Palette.muted)
             }
             Spacer()
+            Button { settingsOpen.toggle() } label: {
+                Image(systemName: "gearshape")
+                    .font(.system(size: 18, weight: .semibold))
+                    .foregroundColor(Palette.ink)
+                    .frame(width: 44, height: 44)
+                    .background(Circle().fill(Palette.tile).shadow(color: Palette.ink.opacity(0.08), radius: 5, y: 3))
+            }
+            .accessibilityLabel("Settings")
         }
         .padding(.horizontal, 4)
     }
 
-    /// The magic the player has, with a way into the Magic shop. Each cat's tile shows the magic it wears.
+    /// The magic the player has, with a way into the store's Magic tab. Each cat's tile shows the magic it wears.
     private var magicStrip: some View {
         let owned = store.ownedMagic
         return Button(action: onMagic) {
@@ -90,7 +115,7 @@ struct CollectionView: View {
         }
         .buttonStyle(.plain)
         .foregroundColor(Palette.ink)
-        .accessibilityLabel("Your magic: \(owned.count), \(store.treats) treats. Opens the Magic shop.")
+        .accessibilityLabel("Your magic: \(owned.count), \(store.treats) treats. Opens the store.")
     }
 
     /// the magic a cat wears, if the player picked one (Glow Fluff's own glow isn't shown)

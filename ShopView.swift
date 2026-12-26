@@ -2,7 +2,7 @@ import SwiftUI
 import StoreKit
 import Combine
 
-// MARK: - Box shop (paid series: single boxes and a weekly pass each)
+// MARK: - Boxes tab of the store (paid series: single boxes and a weekly pass each)
 
 struct ShopView: View {
     @ObservedObject var store: CollectionStore
@@ -10,7 +10,6 @@ struct ShopView: View {
     @ObservedObject var schedule = SaleSchedule.shared
     /// a box of this series is ready to open (just bought, or already waiting)
     var onOpenBox: (Series) -> Void
-    var onClose: () -> Void
     /// open on this series' tab (the "New series" pop-up), with its pass details when `startWithPass` is true
     var startSeries: Series? = nil
     var startWithPass = false
@@ -27,7 +26,7 @@ struct ShopView: View {
     var body: some View {
         ScrollView {
             VStack(spacing: 14) {
-                header
+                ForEach(waitingSeries, id: \.id) { s in waitingCard(s) }
                 if onSale.count > 1 { tabs }
                 if let series {
                     if !schedule.isOnSale(series) {
@@ -80,7 +79,7 @@ struct ShopView: View {
         }
         .sheet(isPresented: $showOdds) { if let series { OddsSheet(store: store, series: series) } }
         .manageSubscriptionsSheet(isPresented: $manage)
-        .alert("Box shop", isPresented: Binding(get: { shop.notice != nil }, set: { if !$0 { shop.notice = nil } })) {
+        .alert("Store", isPresented: Binding(get: { shop.notice != nil }, set: { if !$0 { shop.notice = nil } })) {
             Button("OK", role: .cancel) {}
         } message: {
             Text(shop.notice ?? "")
@@ -103,38 +102,34 @@ struct ShopView: View {
 
     // MARK: Parts
 
-    private var header: some View {
-        HStack(spacing: 12) {
-            Button(action: onClose) {
-                Image(systemName: "chevron.left")
-                    .font(.system(size: 18, weight: .bold))
-                    .foregroundColor(Palette.ink)
-                    .frame(width: 44, height: 44)
-                    .background(Circle().fill(Palette.tile).shadow(color: Palette.ink.opacity(0.08), radius: 5, y: 3))
-            }
-            .accessibilityLabel("Back")
-            Text("Box shop")
-                .font(.system(size: 30, weight: .heavy))
-                .accessibilityAddTraits(.isHeader)
-            Spacer()
-            if let series {
-                let waiting = store.unopened(series)
-                Button {
-                    if waiting > 0 { onOpenBox(series) }
-                } label: {
-                    HStack(spacing: 4) {
-                        Image(systemName: "gift.fill").foregroundColor(Palette.giftIcon)
-                        Text("\(waiting)").font(.system(size: 14, weight: .heavy))
-                    }
-                    .padding(.horizontal, 12)
-                    .frame(height: 34)
-                    .background(Capsule().fill(Palette.chip))
+    /// series with boxes ready to open: the free ones first, then the paid ones
+    private var waitingSeries: [Series] { ([Catalog.boxSeries] + Catalog.paid).filter { store.unopened($0) > 0 } }
+
+    private func waitingCard(_ s: Series) -> some View {
+        let n = store.unopened(s)
+        let name = s.paid?.boxName ?? "Christmas box"
+        return Button { onOpenBox(s) } label: {
+            HStack(spacing: 12) {
+                BoxArtView(side: 48, series: s).accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(n == 1 ? "1 \(name) waiting" : "\(n) \(name)es waiting")
+                        .font(.system(size: 16, weight: .heavy)).foregroundColor(Palette.ink)
+                    Text("Ready to unwrap").font(.system(size: 13)).foregroundColor(Palette.muted)
                 }
-                .foregroundColor(Palette.ink)
-                .accessibilityLabel("\(series.paid?.boxName ?? "Box")es waiting: \(waiting)")
+                Spacer(minLength: 8)
+                Text("Open")
+                    .font(.system(size: 16, weight: .heavy))
+                    .foregroundColor(.white)
+                    .padding(.horizontal, 16)
+                    .frame(minHeight: 44)
+                    .background(Capsule().fill(Palette.red))
             }
+            .padding(12)
+            .background(RoundedRectangle(cornerRadius: 20).fill(Palette.card))
+            .contentShape(RoundedRectangle(cornerRadius: 20))
         }
-        .padding(.horizontal, 4)
+        .buttonStyle(.plain)
+        .accessibilityLabel("Open: \(n) \(name)\(n == 1 ? "" : "es") waiting")
     }
 
     /// one tab per series on sale
@@ -473,7 +468,7 @@ struct SeriesIntroView: View {
                     }
                     Spacer()
                     Button { onShop(false) } label: {
-                        Text("Box shop").font(.system(size: 14, weight: .bold)).foregroundColor(Palette.link)
+                        Text("Store").font(.system(size: 14, weight: .bold)).foregroundColor(Palette.link)
                             .frame(minHeight: 44).padding(.horizontal, 10)
                     }
                 }
@@ -487,7 +482,7 @@ struct SeriesIntroView: View {
             .accessibilityElement(children: .contain)
             .accessibilityAddTraits(.isModal)
         }
-        .alert("Box shop", isPresented: Binding(get: { shop.notice != nil }, set: { if !$0 { shop.notice = nil } })) {
+        .alert("Store", isPresented: Binding(get: { shop.notice != nil }, set: { if !$0 { shop.notice = nil } })) {
             Button("OK", role: .cancel) {}
         } message: {
             Text(shop.notice ?? "")
@@ -697,138 +692,17 @@ struct TreatsChip: View {
     }
 }
 
-// MARK: The cat's magic (from the wand button on the pet screen)
-
-struct MagicPickerSheet: View {
-    @ObservedObject var store: CollectionStore
-    let cat: Breed
-    var onShop: () -> Void
-    @Environment(\.dismiss) private var dismiss
-    /// the magic picked here, not yet put on: a magic id, "glow" (Glow Fluff's own) or "none"
-    @State private var picked: String?
-    @State private var collected: Int?
-
-    private var isGlow: Bool { cat.glow?.petSparkles.isEmpty == false }
-    private var defaultID: String { isGlow ? "glow" : "none" }
-    /// what the cat wears now ("glow" / "none" for the defaults)
-    private var current: String {
-        guard let id = store.wornMagicID(cat.id) else { return defaultID }
-        if let m = Magic.by(id), !store.ownsMagic(m) { return defaultID }
-        if id == "glow" && !isGlow { return defaultID }
-        return id
-    }
-    private var choice: String { picked ?? current }
-    private func magic(_ id: String) -> Magic? {
-        id == "glow" ? cat.glow.map { Magic.glow($0.petSparkles) } : Magic.by(id)
-    }
-    private var choiceName: String { choice == "none" ? "No magic" : choice == "glow" ? "Own glow" : magic(choice)?.name ?? "" }
-    private let columns = Array(repeating: GridItem(.flexible(), spacing: 8), count: 4)
-
-    var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 14) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("\(cat.name)'s magic").font(.system(size: 24, weight: .heavy)).accessibilityAddTraits(.isHeader)
-                    Text("What flies out when you pet. Each cat wears one; swap any time, for free.")
-                        .font(.system(size: 14)).foregroundColor(Palette.muted)
-                }
-                MagicStage(cat: cat, magic: magic(choice), height: 190)
-                    .background(RoundedRectangle(cornerRadius: 24).fill(Palette.tile))
-                dailyRow
-                LazyVGrid(columns: columns, spacing: 8) {
-                    tile("none", title: "None", magic: nil)
-                    if isGlow { tile("glow", title: "Own glow", magic: magic("glow")) }
-                    ForEach(store.ownedMagic) { m in tile(m.id, title: m.name, magic: m) }
-                }
-                Button(action: onShop) {
-                    Label("Get more magic in the shop", systemImage: "plus")
-                        .font(.system(size: 15, weight: .heavy))
-                        .frame(maxWidth: .infinity, minHeight: 46)
-                        .background(RoundedRectangle(cornerRadius: 14).fill(Palette.tile))
-                }
-                .buttonStyle(.plain)
-                .foregroundColor(Palette.ink)
-                Button {
-                    store.wear(choice, on: [cat.id])
-                    dismiss()
-                } label: {
-                    Text(choice == current ? "\(cat.name) wears \(choiceName)" : choice == "none" ? "Take magic off \(cat.name)" : "Use \(choiceName) on \(cat.name)")
-                        .font(.system(size: 17, weight: .heavy))
-                        .foregroundColor(.white)
-                        .frame(maxWidth: .infinity, minHeight: 52)
-                        .background(Capsule().fill(Palette.red.opacity(choice == current ? 0.45 : 1)))
-                }
-                .disabled(choice == current)
-                Button {
-                    store.wear(choice, on: store.ownedCatIDs)
-                    dismiss()
-                } label: {
-                    Text(choice == "none" ? "Take magic off all my cats" : "Use on all my cats")
-                        .font(.system(size: 15, weight: .heavy))
-                        .foregroundColor(Palette.link)
-                        .frame(maxWidth: .infinity, minHeight: 44)
-                }
-                .disabled(choice == "glow")
-                .opacity(choice == "glow" ? 0 : 1)
-            }
-            .padding(20)
-        }
-        .background(Palette.cream.ignoresSafeArea())
-        .foregroundColor(Palette.ink)
-        .presentationDetents([.large])
-    }
-
-    private func tile(_ id: String, title: String, magic m: Magic?) -> some View {
-        MagicTile(title: title, magic: m, status: id == current ? "Wearing" : "", statusColor: Palette.red,
-                  selected: id == choice) {
-            picked = id
-            if let m { Purr.shared.playMagic(m.sound) }
-        }
-    }
-
-    /// today's daily treats, right here so nobody has to go looking for them
-    private var dailyRow: some View {
-        let visit = store.dailyVisit()
-        return HStack(spacing: 10) {
-            TreatIcon(width: 22)
-            VStack(alignment: .leading, spacing: 0) {
-                Text("\(store.treats) treats").font(.system(size: 15, weight: .heavy)).monospacedDigit()
-                Text(collected.map { "+\($0) collected · day \(visit.day) of 7" } ?? (visit.collected ? "Daily visit collected · day \(visit.day) of 7" : "Daily visit · day \(visit.day) of 7"))
-                    .font(.system(size: 12, weight: .semibold)).foregroundColor(Palette.muted)
-            }
-            Spacer()
-            if !visit.collected {
-                Button {
-                    collected = store.collectDaily(passActive: !Shop.shared.passStates.isEmpty)
-                } label: {
-                    Text("Collect \(Treats.streak[visit.day - 1])")
-                        .font(.system(size: 14, weight: .heavy))
-                        .foregroundColor(.white)
-                        .padding(.horizontal, 14)
-                        .frame(minHeight: 40)
-                        .background(Capsule().fill(Palette.red))
-                }
-            }
-        }
-        .padding(12)
-        .background(RoundedRectangle(cornerRadius: 18).fill(Palette.card))
-    }
-}
-
-// MARK: The Magic shop
+// MARK: Magic tab of the store
 
 struct MagicShopView: View {
     @ObservedObject var store: CollectionStore
-    @ObservedObject var shop = Shop.shared
     let cat: Breed
-    var startOnTreats = false
-    var onClose: () -> Void
+    /// opens the Treats tab (not enough treats)
+    var onTreats: () -> Void
 
     @ObservedObject var schedule = SaleSchedule.shared
     @State private var filter = "All"
     @State private var selectedID = "stars"
-    @State private var showTreats = false
-    @State private var note: String?
 
     /// Wild Cubs and Onesie Club magic waits until their boxes are on sale (magic already bought stays)
     private func available(_ m: Magic) -> Bool {
@@ -845,9 +719,8 @@ struct MagicShopView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                header
                 ZStack(alignment: .topLeading) {
-                    MagicStage(cat: cat, magic: selected, height: 240)
+                    MagicStage(cat: cat, magic: selected, height: 190)
                         .frame(maxWidth: .infinity)
                         .background(RoundedRectangle(cornerRadius: 28).fill(Palette.card))
                     Text(wornHere == selected.id ? "\(selected.name) · on \(cat.name)" : "\(selected.name) · preview")
@@ -881,7 +754,6 @@ struct MagicShopView: View {
                         }
                     }
                 }
-                actionButton
                 Text("Bought magic works on every cat, from every series. Prices are in treats: earn them by visiting every day, petting, opening boxes and finding new cats.")
                     .font(.system(size: 12))
                     .foregroundColor(Palette.muted)
@@ -890,38 +762,14 @@ struct MagicShopView: View {
             }
             .padding(.horizontal, 16)
             .padding(.top, 12)
-            .padding(.bottom, 32)
+            .padding(.bottom, 24)
         }
+        .safeAreaInset(edge: .bottom, spacing: 0) { actionButton.modifier(StoreBottomBar()) }
         .background(Palette.cream.ignoresSafeArea())
         .foregroundColor(Palette.ink)
-        .sheet(isPresented: $showTreats) { TreatsView(store: store) }
-        .alert("Pet Magic", isPresented: Binding(get: { note != nil }, set: { if !$0 { note = nil } })) {
-            Button("OK", role: .cancel) {}
-        } message: { Text(note ?? "") }
         .onAppear {
             if let w = wornHere, Magic.by(w) != nil { selectedID = w }
-            if startOnTreats { showTreats = true }
         }
-    }
-
-    private var header: some View {
-        HStack(spacing: 12) {
-            Button(action: onClose) {
-                Image(systemName: "chevron.left")
-                    .font(.system(size: 18, weight: .bold))
-                    .foregroundColor(Palette.ink)
-                    .frame(width: 44, height: 44)
-                    .background(Circle().fill(Palette.tile).shadow(color: Palette.ink.opacity(0.08), radius: 5, y: 3))
-            }
-            .accessibilityLabel("Back to petting")
-            VStack(alignment: .leading, spacing: 0) {
-                Text("Pet Magic").font(.system(size: 28, weight: .heavy)).accessibilityAddTraits(.isHeader)
-                Text("What flies out when you pet").font(.system(size: 14)).foregroundColor(Palette.muted)
-            }
-            Spacer()
-            TreatsChip(treats: store.treats) { showTreats = true }
-        }
-        .padding(.horizontal, 4)
     }
 
     private func status(_ m: Magic) -> String {
@@ -942,7 +790,7 @@ struct MagicShopView: View {
         }
         return Button {
             if !owned {
-                if short > 0 { showTreats = true; return }
+                if short > 0 { onTreats(); return }
                 if store.buy(m) { store.wear(m.id, on: [cat.id]) }
             } else {
                 store.wear(m.id, on: [cat.id])
@@ -959,26 +807,15 @@ struct MagicShopView: View {
     }
 }
 
-// MARK: Treats: daily visit, how to earn, packs
+// MARK: Treats tab of the store: daily visit, how to earn, packs
 
 struct TreatsView: View {
     @ObservedObject var store: CollectionStore
     @ObservedObject var shop = Shop.shared
-    @Environment(\.dismiss) private var dismiss
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                HStack {
-                    Text("Treats").font(.system(size: 28, weight: .heavy)).accessibilityAddTraits(.isHeader)
-                    Spacer()
-                    HStack(spacing: 6) {
-                        TreatIcon(width: 22)
-                        Text("\(store.treats)").font(.system(size: 22, weight: .heavy)).monospacedDigit()
-                    }
-                    .accessibilityElement(children: .combine)
-                    .accessibilityLabel("\(store.treats) treats")
-                }
                 daily
                 Text("Earn for free").font(.system(size: 18, weight: .heavy)).accessibilityAddTraits(.isHeader)
                 VStack(spacing: 0) {
@@ -992,7 +829,9 @@ struct TreatsView: View {
                     ForEach(Array(Treats.packs.enumerated()), id: \.offset) { i, pack in packTile(i, pack.id, pack.amount) }
                 }
             }
-            .padding(20)
+            .padding(.horizontal, 16)
+            .padding(.top, 12)
+            .padding(.bottom, 32)
         }
         .background(Palette.cream.ignoresSafeArea())
         .foregroundColor(Palette.ink)
@@ -1172,21 +1011,28 @@ struct CozyToy: View {
     }
 }
 
-/// Rooms and the things in them, bought with treats (from the house button on the pet screen).
+/// Corner tab of the store: rooms and the things in them, bought with treats.
 struct CozyCornerView: View {
     @ObservedObject var store: CollectionStore
     @ObservedObject var schedule = SaleSchedule.shared
     let cat: Breed
-    var onClose: () -> Void
+    /// opens the Treats tab (not enough treats)
+    var onTreats: () -> Void
 
     /// "rooms" or a spot's raw value
-    @State private var tab = "rooms"
+    @State private var tab: String
     /// what is being looked at in each tab: a room id, an item id, or "none" (empty spot)
     @State private var picked: [String: String] = [:]
-    @State private var showTreats = false
     /// when the toy in the preview was last tapped
     @State private var toyTapped: Date?
     private let columns = Array(repeating: GridItem(.flexible(), spacing: 10), count: 3)
+
+    init(store: CollectionStore, cat: Breed, startTab: String = "rooms", onTreats: @escaping () -> Void) {
+        self.store = store
+        self.cat = cat
+        self.onTreats = onTreats
+        _tab = State(initialValue: startTab)
+    }
 
     /// series rooms wait until their boxes are on sale (rooms already bought stay)
     private func available(_ r: CozyRoom) -> Bool {
@@ -1214,7 +1060,6 @@ struct CozyCornerView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                header
                 preview
                 tabs
                 LazyVGrid(columns: columns, spacing: 10) {
@@ -1225,7 +1070,6 @@ struct CozyCornerView: View {
                         ForEach(CozyItem.on(spot)) { i in itemTile(i) }
                     }
                 }
-                actionButton
                 if store.activeRoom != nil {
                     Button("Turn the room off") { store.useRoom("none"); picked["rooms"] = nil }
                         .font(.system(size: 15, weight: .bold))
@@ -1240,37 +1084,21 @@ struct CozyCornerView: View {
             }
             .padding(.horizontal, 16)
             .padding(.top, 12)
-            .padding(.bottom, 32)
+            .padding(.bottom, 24)
         }
+        .safeAreaInset(edge: .bottom, spacing: 0) { actionButton.modifier(StoreBottomBar()) }
         .background(Palette.cream.ignoresSafeArea())
         .foregroundColor(Palette.ink)
-        .sheet(isPresented: $showTreats) { TreatsView(store: store) }
     }
 
-    private var header: some View {
-        HStack(spacing: 12) {
-            Button(action: onClose) {
-                Image(systemName: "chevron.left")
-                    .font(.system(size: 18, weight: .bold))
-                    .foregroundColor(Palette.ink)
-                    .frame(width: 44, height: 44)
-                    .background(Circle().fill(Palette.tile).shadow(color: Palette.ink.opacity(0.08), radius: 5, y: 3))
-            }
-            .accessibilityLabel("Back to petting")
-            VStack(alignment: .leading, spacing: 0) {
-                Text("Cozy Corner").font(.system(size: 28, weight: .heavy)).accessibilityAddTraits(.isHeader)
-                Text("A little home for your cats").font(.system(size: 14)).foregroundColor(Palette.muted)
-            }
-            Spacer()
-            TreatsChip(treats: store.treats) { showTreats = true }
-        }
-        .padding(.horizontal, 4)
-    }
-
+    private static let sceneHeight: CGFloat = 430
+    private static let sceneTop: CGFloat = 70
+    private static let previewHeight: CGFloat = 292
     /// the room with its things and the cat, as it would look on the pet screen
     private var preview: some View {
         GeometryReader { g in
-            let size = g.size
+            // a scene a little taller than the window, moved up so the empty top of the room is cut off
+            let size = CGSize(width: g.size.width, height: Self.sceneHeight)
             let items = previewItems
             ZStack(alignment: .topLeading) {
                 CozyRoomPicture(room: previewRoom)
@@ -1290,18 +1118,21 @@ struct CozyCornerView: View {
                         }
                     }
                 }
-                Text(previewRoom.name)
-                    .font(.system(size: 12, weight: .heavy))
-                    .foregroundColor(.white)
-                    .padding(.horizontal, 10).padding(.vertical, 5)
-                    .background(Capsule().fill(Palette.ink.opacity(0.85)))
-                    .padding(14)
             }
+            .frame(width: size.width, height: size.height)
+            .offset(y: -Self.sceneTop)
         }
-        // the same shape as a phone screen, so things stand where they will on the pet screen
-        .aspectRatio(390.0 / 700.0, contentMode: .fit)
-        .frame(maxWidth: 300)
+        .frame(height: Self.previewHeight)
         .clipShape(RoundedRectangle(cornerRadius: 28))
+        .contentShape(RoundedRectangle(cornerRadius: 28))
+        .overlay(alignment: .topLeading) {
+            Text(previewRoom.name)
+                .font(.system(size: 12, weight: .heavy))
+                .foregroundColor(.white)
+                .padding(.horizontal, 10).padding(.vertical, 5)
+                .background(Capsule().fill(Palette.ink.opacity(0.85)))
+                .padding(14)
+        }
         .frame(maxWidth: .infinity)
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Preview: \(previewRoom.name)")
@@ -1411,7 +1242,7 @@ struct CozyCornerView: View {
             let r = previewRoom
             if !store.owns(r) {
                 let short = max(0, r.price - store.treats)
-                if short > 0 { return ("Get \(r.name) · \(short) more treats needed", true, { showTreats = true }) }
+                if short > 0 { return ("Get \(r.name) · \(short) more treats needed", true, onTreats) }
                 return ("Get \(r.name) · \(r.price)", true, { if store.buyCozy(r.id, price: r.price) { store.useRoom(r.id) } })
             }
             if store.activeRoom?.id == r.id { return ("\(r.name) is your room", false, {}) }
@@ -1427,12 +1258,314 @@ struct CozyCornerView: View {
         }
         if !store.owns(item) {
             let short = max(0, item.price - store.treats)
-            if short > 0 { return ("Get \(item.name) · \(short) more treats needed", true, { showTreats = true }) }
+            if short > 0 { return ("Get \(item.name) · \(short) more treats needed", true, onTreats) }
             return ("Get \(item.name) · \(item.price)", true, {
                 if store.buyCozy(item.id, price: item.price) { store.place(item, on: spot); turnOn() }
             })
         }
         if store.cozyItem(on: spot)?.id == item.id && store.activeRoom != nil { return ("\(item.name) is in the room", false, {}) }
         return ("Put \(item.name) in the room", true, { store.place(item, on: spot); turnOn() })
+    }
+}
+
+// MARK: - The store: every shop behind one button
+
+/// A new kind of thing to sell gets a tab here, not another button on the pet screen.
+enum StoreTab: String, CaseIterable, Identifiable {
+    case boxes, magic, corner, treats
+    var id: String { rawValue }
+    var title: String {
+        switch self { case .boxes: return "Boxes"; case .magic: return "Magic"; case .corner: return "Corner"; case .treats: return "Treats" }
+    }
+}
+
+/// The button at the bottom of a store tab: stays in place while the tab scrolls under it.
+struct StoreBottomBar: ViewModifier {
+    func body(content: Content) -> some View {
+        content
+            .padding(.horizontal, 16)
+            .padding(.top, 10)
+            .padding(.bottom, 8)
+            .background(Palette.cream.ignoresSafeArea(edges: .bottom))
+    }
+}
+
+struct StoreView: View {
+    @ObservedObject var store: CollectionStore
+    @ObservedObject var schedule = SaleSchedule.shared
+    let cat: Breed
+    @Binding var tab: StoreTab
+    /// what the Corner tab opens on: "rooms" or a spot's raw value
+    var startCorner = "rooms"
+    /// a box of this series is ready to open (just bought, or already waiting)
+    var onOpenBox: (Series) -> Void
+    var onClose: () -> Void
+    /// the "New series" pop-up opens the Boxes tab on its series, with the pass details when `startWithPass` is true
+    var startSeries: Series? = nil
+    var startWithPass = false
+
+    /// the pass details open by themselves only once, not each time the Boxes tab comes back
+    @State private var switched = false
+
+    var body: some View {
+        VStack(spacing: 10) {
+            header
+            tabs
+            Group {
+                switch tab {
+                case .boxes:
+                    ShopView(store: store, onOpenBox: onOpenBox, startSeries: startSeries, startWithPass: startWithPass && !switched)
+                case .magic:
+                    MagicShopView(store: store, cat: cat, onTreats: { go(.treats) })
+                case .corner:
+                    CozyCornerView(store: store, cat: cat, startTab: startCorner, onTreats: { go(.treats) })
+                case .treats:
+                    TreatsView(store: store)
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+        .padding(.top, 12)
+        .background(Palette.cream.ignoresSafeArea())
+        .foregroundColor(Palette.ink)
+    }
+
+    private func go(_ t: StoreTab) {
+        switched = true
+        tab = t
+    }
+
+    private var header: some View {
+        HStack(spacing: 12) {
+            Button(action: onClose) {
+                Image(systemName: "chevron.left")
+                    .font(.system(size: 18, weight: .bold))
+                    .foregroundColor(Palette.ink)
+                    .frame(width: 44, height: 44)
+                    .background(Circle().fill(Palette.tile).shadow(color: Palette.ink.opacity(0.08), radius: 5, y: 3))
+            }
+            .accessibilityLabel("Back to petting")
+            Text("Store")
+                .font(.system(size: 30, weight: .heavy))
+                .accessibilityAddTraits(.isHeader)
+            Spacer()
+            TreatsChip(treats: store.treats) { go(.treats) }
+        }
+        .padding(.horizontal, 20)
+    }
+
+    private var tabs: some View {
+        HStack(spacing: 2) {
+            ForEach(StoreTab.allCases) { t in
+                let on = t == tab
+                Button { go(t) } label: {
+                    VStack(spacing: 3) {
+                        icon(t).frame(height: 22)
+                        Text(t.title).font(.system(size: 13, weight: .heavy)).lineLimit(1).minimumScaleFactor(0.8)
+                    }
+                    .foregroundColor(on ? Palette.giftIcon : Palette.body)
+                    .frame(maxWidth: .infinity, minHeight: 54)
+                    .background(RoundedRectangle(cornerRadius: 16).fill(on ? Palette.card : Color.clear))
+                    .overlay(alignment: .top) {
+                        if dot(t) {
+                            Circle().fill(Palette.red).frame(width: 9, height: 9).offset(x: 18, y: 6)
+                        }
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(t.title + (dot(t) ? ", something new" : ""))
+                .accessibilityAddTraits(on ? .isSelected : [])
+            }
+        }
+        .padding(4)
+        .background(RoundedRectangle(cornerRadius: 20).fill(Palette.chip))
+        .padding(.horizontal, 16)
+    }
+
+    @ViewBuilder
+    private func icon(_ t: StoreTab) -> some View {
+        switch t {
+        case .boxes: Image(systemName: "gift").font(.system(size: 18, weight: .semibold))
+        case .magic: Image(systemName: "wand.and.stars").font(.system(size: 18, weight: .semibold))
+        case .corner: Image(systemName: "house").font(.system(size: 17, weight: .semibold))
+        case .treats: TreatIcon(width: 24)
+        }
+    }
+
+    /// new cats or a box to open, a corner that was never set up, or today's treats
+    private func dot(_ t: StoreTab) -> Bool {
+        switch t {
+        case .boxes:
+            return store.totalUnopened > 0
+                || schedule.shopSeries().contains { schedule.isOnSale($0) && !store.shopSeen($0) }
+        case .magic: return false
+        case .corner: return store.cozyData.room == nil
+        case .treats: return !store.dailyVisit().collected
+        }
+    }
+}
+
+// MARK: - Style: quick switching on the pet screen
+
+/// Only things the player already owns: a tap puts them on. Each page ends with a way into the store for more.
+struct StyleSheet: View {
+    @ObservedObject var store: CollectionStore
+    let cat: Breed
+    /// opens the store on a tab (and in the Corner tab on "rooms" or a spot)
+    var onStore: (StoreTab, String) -> Void
+    @Environment(\.dismiss) private var dismiss
+
+    /// "magic", "rooms" or a spot's raw value
+    @State private var page = "magic"
+    private let columns = Array(repeating: GridItem(.flexible(), spacing: 10), count: 3)
+
+    private var isGlow: Bool { cat.glow?.petSparkles.isEmpty == false }
+    /// what the cat wears now: a magic id, "glow" (Glow Fluff's own glow) or "none"
+    private var worn: String {
+        let standard = isGlow ? "glow" : "none"
+        guard let id = store.wornMagicID(cat.id) else { return standard }
+        if let m = Magic.by(id), !store.ownsMagic(m) { return standard }
+        return id == "glow" && !isGlow ? standard : id
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 12) {
+                VStack(alignment: .leading, spacing: 1) {
+                    Text("Style").font(.system(size: 24, weight: .heavy)).accessibilityAddTraits(.isHeader)
+                    Text(page == "magic" ? "What flies out when you pet \(cat.name)" : "One room for all your cats")
+                        .font(.system(size: 13, weight: .semibold)).foregroundColor(Palette.muted)
+                        .lineLimit(1).minimumScaleFactor(0.8)
+                }
+                Spacer()
+                Button { dismiss() } label: {
+                    Text("Done")
+                        .font(.system(size: 15, weight: .heavy))
+                        .foregroundColor(.white)
+                        .padding(.horizontal, 18)
+                        .frame(minHeight: 44)
+                        .background(Capsule().fill(Palette.red))
+                }
+                .buttonStyle(.plain)
+            }
+            .padding(.horizontal, 20)
+            pages
+            ScrollView {
+                VStack(spacing: 12) {
+                    LazyVGrid(columns: columns, spacing: 10) { tiles }
+                    if page == "magic" && worn != "glow" {
+                        Button(worn == "none" ? "Take magic off all my cats" : "Use on all my cats") {
+                            store.wear(worn, on: store.ownedCatIDs)
+                        }
+                        .font(.system(size: 15, weight: .heavy))
+                        .foregroundColor(Palette.link)
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                    }
+                }
+                .padding(.horizontal, 20)
+                .padding(.bottom, 24)
+            }
+        }
+        .padding(.top, 22)
+        .background(Palette.cream.ignoresSafeArea())
+        .foregroundColor(Palette.ink)
+        // low enough to see the cat change behind it
+        .presentationDetents([.height(380), .large])
+        .presentationDragIndicator(.visible)
+    }
+
+    private var pages: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 6) {
+                ForEach([("magic", "Magic"), ("rooms", "Room")] + CozySpot.allCases.map { ($0.rawValue, $0.title) }, id: \.0) { p in
+                    Button(p.1) { page = p.0 }
+                        .font(.system(size: 14, weight: p.0 == page ? .heavy : .bold))
+                        .foregroundColor(p.0 == page ? Palette.cream : Palette.ink)
+                        .padding(.horizontal, 14)
+                        .frame(minHeight: 40)
+                        .background(Capsule().fill(p.0 == page ? Palette.ink : Palette.card))
+                        .overlay(Capsule().strokeBorder(Palette.outlineButton, lineWidth: p.0 == page ? 0 : 1.2))
+                        .accessibilityAddTraits(p.0 == page ? .isSelected : [])
+                }
+            }
+            .padding(.horizontal, 20)
+        }
+    }
+
+    @ViewBuilder
+    private var tiles: some View {
+        if page == "magic" {
+            magicTile("none", "None", nil)
+            if isGlow, let look = cat.glow { magicTile("glow", "Own glow", .glow(look.petSparkles)) }
+            ForEach(store.ownedMagic) { m in magicTile(m.id, m.name, m) }
+            moreTile(.magic)
+        } else if page == "rooms" {
+            tile("No room", on: store.activeRoom == nil) { noneIcon } action: { store.useRoom("none") }
+            ForEach(CozyRoom.all.filter { store.owns($0) }) { r in
+                tile(r.name, on: store.activeRoom?.id == r.id) {
+                    Image(r.art).resizable().scaledToFill()
+                        .frame(width: 58, height: 58)
+                        .clipShape(RoundedRectangle(cornerRadius: 12))
+                } action: { store.useRoom(r.id) }
+            }
+            moreTile(.corner)
+        } else if let spot = CozySpot(rawValue: page) {
+            let shown = store.activeRoom != nil
+            tile("Nothing", on: shown && store.cozyItem(on: spot) == nil) { noneIcon } action: { store.place(nil, on: spot) }
+            ForEach(CozyItem.on(spot).filter { store.owns($0) }) { i in
+                tile(i.name, on: shown && store.cozyItem(on: spot)?.id == i.id) {
+                    Image(i.art).resizable().scaledToFit().frame(width: 72, height: 58)
+                } action: {
+                    store.place(i, on: spot)
+                    // things only show in a room, so the first one turns the starter room on
+                    if store.activeRoom == nil { store.useRoom(CozyRoom.all[0].id) }
+                }
+            }
+            moreTile(.corner)
+        }
+    }
+
+    private var noneIcon: some View {
+        Image(systemName: "nosign").font(.system(size: 28, weight: .semibold)).foregroundColor(Palette.muted)
+    }
+
+    private func magicTile(_ id: String, _ title: String, _ m: Magic?) -> some View {
+        tile(title, on: worn == id) {
+            if let m { MagicIcon(magic: m, side: 40) } else { noneIcon }
+        } action: {
+            store.wear(id, on: [cat.id])
+            if let m { Purr.shared.playMagic(m.sound) }
+        }
+    }
+
+    private func moreTile(_ t: StoreTab) -> some View {
+        tile("More in store", on: false) {
+            Image(systemName: "plus").font(.system(size: 24, weight: .heavy)).foregroundColor(Palette.red)
+        } action: { onStore(t, page == "magic" ? "rooms" : page) }
+    }
+
+    private func tile<Art: View>(_ title: String, on: Bool, @ViewBuilder art: () -> Art, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            VStack(spacing: 5) {
+                art().frame(height: 58)
+                Text(title)
+                    .font(.system(size: 13, weight: .heavy))
+                    .multilineTextAlignment(.center)
+                    .lineLimit(2)
+                    .minimumScaleFactor(0.8)
+            }
+            .foregroundColor(Palette.ink)
+            .frame(maxWidth: .infinity, minHeight: 100)
+            .padding(.vertical, 6)
+            .padding(.horizontal, 4)
+            .background(RoundedRectangle(cornerRadius: 20).fill(Palette.card))
+            .overlay(RoundedRectangle(cornerRadius: 20)
+                .strokeBorder(on ? Palette.red : Palette.outlineButton.opacity(0.6), lineWidth: on ? 2.5 : 1.2))
+            .contentShape(RoundedRectangle(cornerRadius: 20))
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(title)
+        .accessibilityAddTraits(on ? .isSelected : [])
     }
 }

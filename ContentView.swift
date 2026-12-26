@@ -48,22 +48,20 @@ struct ContentView: View {
     @State private var skyColors: [UInt32] = AuroraSky.palettes[0]
     /// seconds of purring since the last treat (a treat per purring minute)
     @State private var purrSeconds: Double = 0
-    @State private var showMagic = false
-    /// Cozy Corner screen (rooms and things in them)
-    @State private var showCozy = false
+    /// the Style panel (switch between the magic, room and things already owned)
+    @State private var showStyle = false
     /// when the toy was last tapped (clock time); it hops for 0.6 s
     @State private var toyTapped: Double?
-    @State private var showMagicShop = false
-    /// the shop opens on the Treats page (from the daily visit dot)
-    @State private var magicShopTreats = false
 
     // Phase 2 screens
     @State private var showPopup = false
     @State private var opening = false
     @State private var showCollection = false
     @State private var showOdds = false
-    @State private var themeOpen = false
-    @State private var showShop = false
+    @State private var showStore = false
+    /// where the store opens: a tab, and in the Corner tab "rooms" or a spot
+    @State private var storeTab: StoreTab = .boxes
+    @State private var storeCorner = "rooms"
     /// Debug builds: pocketpurr://looks shows every cat's copy looks, from Common to Legendary
     @State private var showLooksPreview = false
     @State private var looksQuery: URL?
@@ -171,18 +169,6 @@ struct ContentView: View {
                     breedPicker
                 }
 
-                if themeOpen {
-                    // tap anywhere else to close
-                    Color.black.opacity(0.001).ignoresSafeArea()
-                        .onTapGesture { themeOpen = false }
-                        .zIndex(2)
-                    ThemePanel(open: $themeOpen)
-                        .padding(.leading, 18)
-                        .padding(.top, 8 + 48 + 12 + 48 + 8)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                        .transition(.opacity.combined(with: .scale(scale: 0.92, anchor: .topLeading)))
-                        .zIndex(3)
-                }
                 if showPopup {
                     BoxPopupView(store: store,
                                  series: boxSeries,
@@ -205,7 +191,7 @@ struct ContentView: View {
                                     onShop: { pass in
                                         introSeries = nil
                                         shopStart = (s, pass)
-                                        showShop = true
+                                        openStore(.boxes)
                                     },
                                     onClose: { introSeries = nil })
                         .transition(.opacity)
@@ -214,7 +200,6 @@ struct ContentView: View {
             }
             .animation(.easeInOut(duration: 0.2), value: showPopup)
             .animation(.easeInOut(duration: 0.2), value: introSeries?.id)
-            .animation(.easeOut(duration: 0.15), value: themeOpen)
         }
         .onReceive(timer) { _ in tick() }
         .onAppear { checkBoxes() }
@@ -241,46 +226,48 @@ struct ContentView: View {
                            onClose: { showCollection = false },
                            onShop: {
                                showCollection = false
-                               DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) { showShop = true }
+                               DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) { openStore(.boxes) }
                            },
                            onMagic: {
                                showCollection = false
-                               magicShopTreats = false
-                               DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) { showMagicShop = true }
+                               DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) { openStore(.magic) }
                            })
         }
-        .fullScreenCover(isPresented: $showShop, onDismiss: { shopStart = nil }) {
-            ShopView(store: store,
+        .fullScreenCover(isPresented: $showStore, onDismiss: { shopStart = nil }) {
+            StoreView(store: store,
+                     cat: breed,
+                     tab: $storeTab,
+                     startCorner: storeCorner,
                      onOpenBox: { s in
-                         showShop = false
+                         showStore = false
                          boxSeries = s
                          DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) {
                              if store.unopened(s) > 0 { showPopup = true }
                          }
                      },
-                     onClose: { showShop = false },
+                     onClose: { showStore = false },
                      startSeries: shopStart?.series,
                      startWithPass: shopStart?.pass ?? false)
         }
         .sheet(isPresented: $showOdds) { OddsSheet(store: store, series: boxSeries) }
-        .sheet(isPresented: $showMagic) {
-            MagicPickerSheet(store: store, cat: breed,
-                             onShop: {
-                                 showMagic = false
-                                 magicShopTreats = false
-                                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) { showMagicShop = true }
-                             })
-        }
-        .fullScreenCover(isPresented: $showCozy) {
-            CozyCornerView(store: store, cat: breed, onClose: { showCozy = false })
-        }
-        .fullScreenCover(isPresented: $showMagicShop) {
-            MagicShopView(store: store, cat: breed, startOnTreats: magicShopTreats, onClose: { showMagicShop = false })
+        .sheet(isPresented: $showStyle) {
+            StyleSheet(store: store, cat: breed,
+                       onStore: { tab, corner in
+                           showStyle = false
+                           DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) { openStore(tab, corner: corner) }
+                       })
         }
         .sheet(isPresented: $showLooksPreview) { LooksPreview(url: looksQuery) }
     }
 
-    // MARK: - Top bar: collection, hint, gift
+    /// Opens the store on one of its tabs (and in the Corner tab on "rooms" or a spot).
+    private func openStore(_ tab: StoreTab, corner: String = "rooms") {
+        storeTab = tab
+        storeCorner = corner
+        showStore = true
+    }
+
+    // MARK: - Top bar: what you have on the left (My cats, Style), the store and waiting boxes on the right
 
     private var topBar: some View {
         HStack(alignment: .top) {
@@ -294,7 +281,7 @@ struct ContentView: View {
                 }
                 .accessibilityLabel("My cats")
 
-                ThemeMenuButton(open: $themeOpen)
+                styleButton
             }
 
             Spacer()
@@ -311,24 +298,21 @@ struct ContentView: View {
             Spacer()
 
             VStack(spacing: 12) {
-                giftButton
-                shopButton
-                magicButton
-                roomButton
+                storeButton
+                if store.totalUnopened > 0 { giftButton.transition(.scale.combined(with: .opacity)) }
             }
+            .animation(.easeInOut(duration: 0.25), value: store.totalUnopened > 0)
         }
         .padding(.horizontal, 18)
         .padding(.top, 8)
     }
 
+    /// Only there while a box is waiting to be opened.
     private var giftButton: some View {
         Button {
-            if store.totalUnopened > 0 {
-                boxSeries = store.nextBoxSeries
-                showPopup = true
-            } else {
-                showCollection = true
-            }
+            guard store.totalUnopened > 0 else { return }
+            boxSeries = store.nextBoxSeries
+            showPopup = true
         } label: {
             Image(systemName: "gift")
                 .font(.system(size: 21, weight: .semibold))
@@ -348,49 +332,19 @@ struct ContentView: View {
                     }
                 }
         }
-        .accessibilityLabel(store.totalUnopened > 0 ? "Surprise boxes: \(store.totalUnopened) unopened" : "Surprise boxes: none right now")
+        .accessibilityLabel("Surprise boxes: \(store.totalUnopened) unopened")
     }
 
-    /// Pet Magic: what flies out of this cat while petted. A dot while today's daily treats wait.
-    private var magicButton: some View {
-        Button { showMagic = true } label: {
+    /// Style: quick switching between the magic, room and things already owned.
+    private var styleButton: some View {
+        Button { showStyle = true } label: {
             Image(systemName: "wand.and.stars")
                 .font(.system(size: 20, weight: .semibold))
                 .foregroundColor(Palette.giftIcon)
                 .frame(width: 48, height: 48)
                 .background(Circle().fill(Palette.chip))
-                .overlay(alignment: .topTrailing) {
-                    if !store.dailyVisit().collected {
-                        Circle()
-                            .fill(Color(hex: 0xF29A6B))
-                            .frame(width: 12, height: 12)
-                            .overlay(Circle().stroke(Palette.cream, lineWidth: 2))
-                            .offset(x: 1, y: -1)
-                    }
-                }
         }
-        .accessibilityLabel("Pet Magic" + (store.dailyVisit().collected ? "" : ", daily treats waiting"))
-    }
-
-    /// Cozy Corner: rooms, beds, toys and decor. A dot until a room has been picked once.
-    private var roomButton: some View {
-        Button { showCozy = true } label: {
-            Image(systemName: "house")
-                .font(.system(size: 19, weight: .semibold))
-                .foregroundColor(Palette.giftIcon)
-                .frame(width: 48, height: 48)
-                .background(Circle().fill(Palette.chip))
-                .overlay(alignment: .topTrailing) {
-                    if store.cozyData.room == nil {
-                        Circle()
-                            .fill(Palette.red)
-                            .frame(width: 12, height: 12)
-                            .overlay(Circle().stroke(Palette.cream, lineWidth: 2))
-                            .offset(x: 1, y: -1)
-                    }
-                }
-        }
-        .accessibilityLabel("Cozy Corner" + (room.map { ", \($0.name)" } ?? ""))
+        .accessibilityLabel("Style: magic and room")
     }
 
     /// Tap the toy: it hops and the cat pounces at it with a happy mrrp.
@@ -405,25 +359,27 @@ struct ContentView: View {
         addWord(["Pounce!", "Mrrp!", "Got it!", "Again!"].randomElement()!, angry: false)
     }
 
-    /// Box shop (Glow Fluff). A sparkle dot until it has been opened once.
-    private var shopButton: some View {
-        Button { showShop = true } label: {
+    /// The store. A sparkle dot while there are new cats in it, else an orange one while today's treats wait.
+    private var storeButton: some View {
+        let treatsWait = !store.dailyVisit().collected
+        return Button { openStore(.boxes) } label: {
             ShopBagIcon()
                 .stroke(Palette.giftIcon, style: StrokeStyle(lineWidth: 2.2, lineCap: .round, lineJoin: .round))
                 .frame(width: 22, height: 22)
                 .frame(width: 48, height: 48)
                 .background(Circle().fill(Palette.chip))
                 .overlay(alignment: .topTrailing) {
-                    if newInShop {
+                    if newInShop || treatsWait {
                         Circle()
-                            .fill(LinearGradient(colors: [Color(hex: 0xFF8AD0), Color(hex: 0xA36BFF)], startPoint: .top, endPoint: .bottom))
+                            .fill(LinearGradient(colors: newInShop ? [Color(hex: 0xFF8AD0), Color(hex: 0xA36BFF)] : [Color(hex: 0xF29A6B)],
+                                                 startPoint: .top, endPoint: .bottom))
                             .frame(width: 12, height: 12)
                             .overlay(Circle().stroke(Palette.cream, lineWidth: 2))
                             .offset(x: 1, y: -1)
                     }
                 }
         }
-        .accessibilityLabel(newInShop ? "Box shop, new cats" : "Box shop")
+        .accessibilityLabel("Store" + (newInShop ? ", new cats" : treatsWait ? ", daily treats waiting" : ""))
     }
 
     /// a series on sale whose shop hasn't been opened yet
@@ -513,7 +469,7 @@ struct ContentView: View {
         Task {
             await SaleSchedule.shared.refresh()   // which paid series are on sale (set in the backend)
             await Shop.shared.refresh()       // pass daily boxes, unfinished purchases
-            if store.shouldShowPopupToday() && !opening && !showCollection && !showShop {
+            if store.shouldShowPopupToday() && !opening && !showCollection && !showStore && !showStyle {
                 store.markPopupShown()
                 boxSeries = store.nextBoxSeries
                 showPopup = true
@@ -538,7 +494,7 @@ struct ContentView: View {
     /// Shows the newest paid series on sale at most once every 3 days, until the player buys
     /// a box or pass of it (or already has one of its cats). Never on top of another screen.
     private func showIntroIfNew() {
-        guard introSeries == nil, !showPopup, !opening, !showCollection, !showShop, !showOdds, !themeOpen else { return }
+        guard introSeries == nil, !showPopup, !opening, !showCollection, !showStore, !showStyle, !showOdds else { return }
         let now = Date()
         var last = UserDefaults.standard.dictionary(forKey: Self.introShownKey) as? [String: Double] ?? [:]
         guard let s = schedule.shopSeries().reversed().first(where: { s in
@@ -554,7 +510,11 @@ struct ContentView: View {
     /// open the surprise box pop-up, or My cats when there is no box to open.
     private func openLink(_ url: URL) {
         guard url.scheme?.lowercased() == "pocketpurr" else { return }
-        themeOpen = false
+        if showStyle {   // let the panel close first, or the next screen can't open
+            showStyle = false
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) { openLink(url) }
+            return
+        }
         showOdds = false
         introSeries = nil
         guard !opening else { return }
@@ -565,14 +525,14 @@ struct ContentView: View {
         if url.host?.lowercased() == "glow-intro" {   // pocketpurr://glow-intro: the "New: Glow Fluff" pop-up, any time
             showPopup = false
             showCollection = false
-            showShop = false
+            showStore = false
             introSeries = Catalog.glow
             return
         }
         if ["glow", "cubs", "shop"].contains(url.host?.lowercased() ?? "") {   // pocketpurr://glow, pocketpurr://cubs
             showPopup = false
             showCollection = false
-            showShop = true
+            openStore(.boxes)
             return
         }
         if store.unopened > 0 {
@@ -590,8 +550,7 @@ struct ContentView: View {
 
     /// a pop-up, panel or screen is over the cat
     private var covered: Bool {
-        showPopup || opening || showCollection || showShop || showOdds || themeOpen || introSeries != nil
-            || showMagic || showMagicShop || showCozy
+        showPopup || opening || showCollection || showStore || showOdds || introSeries != nil || showStyle
     }
 
     /// Stops every sound at once (purr, bells, meows) and lets the cat settle, e.g. when another cat
@@ -802,33 +761,19 @@ struct ContentView: View {
 
 // MARK: - Appearance menu
 
-/// Round button under "My cats"; opens the appearance panel.
-/// (A system Menu here lost taps on some phones because the cat redraws 60 times a second.)
-struct ThemeMenuButton: View {
-    @Binding var open: Bool
-    @AppStorage(ThemeMode.key) private var themeRaw = ThemeMode.system.rawValue
-    private var mode: ThemeMode { ThemeMode(rawValue: themeRaw) ?? .system }
-
-    var body: some View {
-        Button { open.toggle() } label: {
-            Image(systemName: mode.icon)
-                .font(.system(size: 19, weight: .semibold))
-                .foregroundColor(Palette.hint)
-                .frame(width: 48, height: 48)
-                .background(Circle().fill(Palette.chip))
-        }
-        .accessibilityLabel("Appearance: " + mode.title)
-        .onAppear { mode.apply() }
-    }
-}
-
-/// System / Light / Dark, remembered between launches.
+/// System / Light / Dark, remembered between launches. Opens from the settings button in My cats.
 struct ThemePanel: View {
     @Binding var open: Bool
     @AppStorage(ThemeMode.key) private var themeRaw = ThemeMode.system.rawValue
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
+            Text("Theme")
+                .font(.system(size: 13, weight: .heavy))
+                .foregroundColor(Palette.muted)
+                .padding(.horizontal, 16)
+                .padding(.top, 12)
+                .accessibilityAddTraits(.isHeader)
             ForEach(ThemeMode.allCases) { m in
                 Button {
                     themeRaw = m.rawValue
