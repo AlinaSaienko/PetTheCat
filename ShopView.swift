@@ -1014,7 +1014,7 @@ enum CozyLayout {
         "basket": Bed(seat: 0.52, hole: ellipse(0.5, 0.30, 0.38, 0.15), width: 0.86, solid: true),
         "cloud": Bed(seat: 0.66, hole: ellipse(0.5, 0.50, 0.25, 0.15), width: 1.09),
         "box": Bed(cx: 0.47, seat: 0.55, hole: ellipse(0.47, 0.20, 0.30, 0.12), width: 0.86, solid: true),
-        "strawberry": Bed(seat: 0.97, hole: nil, width: 1.20),        // the cat sits in front of its cave
+        "strawberry": Bed(seat: 0.97, hole: nil, width: 1.0),        // the cat sits in front of its cave
         "teacup": Bed(cx: 0.43, seat: 0.50, hole: ellipse(0.43, 0.20, 0.33, 0.10), width: 0.90, solid: true),
         "sofa": Bed(seat: 0.66, hole: ellipse(0.5, 0.50, 0.28, 0.13), width: 0.94),
         "heatpad": Bed(seat: 0.45, hole: nil, width: 0.86),           // flat: the cat sits on top

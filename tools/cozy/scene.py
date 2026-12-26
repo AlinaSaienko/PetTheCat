@@ -28,7 +28,7 @@ def over(dst,src,x,y,w,h,mask=None):
     if x1<=x0 or y1<=y0: return
     s=(slice(y0-y,y1-y),slice(x0-x,x1-x)); d=(slice(y0,y1),slice(x0,x1))
     dst[d]=dst[d]*(1-a[s])+im[s][...,:3]*a[s]
-def room_frame(W,H): return min(W*0.75,H*0.44), H*0.68
+def room_frame(W,H): return min(W*0.75,H*0.44), H*0.64
 def frame(iid,W,H,bed=None):
     spot,asp=ITEMS[iid]; u,fl=room_frame(W,H); mid=W/2
     if spot=='bed':
