@@ -17,7 +17,8 @@ def aligned(orig, path, E, mouth):
     pts = np.array([[E[0][0], E[0][1]], [E[1][0], E[1][1]], [mouth[0], mouth[3]]], np.float32)
     shift = float(np.abs(pts @ M[:, :2].T + M[:, 2] - pts).max())
     print('  ', os.path.basename(path), 'match %.4f, moved %.1f px' % (cc, shift))
-    if cc < 0.97 or shift > 14: raise SystemExit(path + ': the cat itself moved, make this face again')
+    # a pale cat on a pale ground has little contrast, so its match reads lower
+    if cc < (0.97 if g(orig).std() > 30 else 0.88) or shift > 14: raise SystemExit(path + ': the cat itself moved, make this face again')
     return cv2.warpAffine(im, M, (W, H), flags=cv2.INTER_CUBIC + cv2.WARP_INVERSE_MAP, borderMode=cv2.BORDER_REPLICATE)
 
 def changed(orig, im, E, mouth, grow=7):
@@ -52,6 +53,18 @@ def match(orig, im, m):
     corr = (cv2.GaussianBlur(np.where(ring[..., None], diff, 0), (0, 0), 22) + 0.05 * mid) / (s + 0.05)
     return np.clip(f32(im) + np.clip(corr, -15, 15), 0, 255)
 
+def lid_line(im, x, y, rx, ry, side):
+    """y of the lowered lid's lower edge for every column: the slanted line with fur above it and eye below it"""
+    b = cv2.GaussianBlur(f32(im), (0, 0), 1.5); xs = np.arange(int(x - rx * 0.7), int(x + rx * 0.7), 3)
+    best = (-1, 0, 0)
+    for slope in np.arange(-0.15, 0.75, 0.03) * side:
+        for top in range(int(y - ry * 0.95), int(y + ry * 0.25), 2):
+            ln = (top + slope * (xs - x)).astype(int)
+            diff = np.abs(b[ln + 7, xs] - b[ln - 7, xs]).max(1)
+            score = np.minimum(diff, 90).mean()
+            if score > best[0]: best = (score, top, slope)
+    return best[1] + best[2] * (np.arange(im.shape[1]) - x) + 6
+
 def soft(m, s=2.5): return cv2.GaussianBlur(m.astype(np.float32), (0, 0), s)
 
 def own_faces(orig, folder, n, E, mouth, smooth_fill):
@@ -84,13 +97,16 @@ def own_faces(orig, folder, n, E, mouth, smooth_fill):
     for x, y, rx, ry in E: cv2.ellipse(ma, (x, y), (rx + 6, ry + 6), 0, 0, 360, 1, -1)
     ann = match(orig, P['annoyed'], ma)
     d = np.abs(cv2.GaussianBlur(ann, (0, 0), 1) - cv2.GaussianBlur(fur, (0, 0), 1)).max(2)
-    ball = np.zeros((H, W), np.uint8)
-    for x, y, rx, ry in E:
+    ball = np.zeros((H, W), np.uint8); yy = np.mgrid[0:H, 0:W][0]
+    for side, (x, y, rx, ry) in zip((1, -1), E):
+        lid = lid_line(ann, x, y, rx, ry, side)
         z = cv2.ellipse(np.zeros((H, W), np.uint8), (x, y), (rx + 2, ry + 2), 0, 0, 360, 1, -1)
-        c = cv2.morphologyEx(((d > 42) & (z > 0)).astype(np.uint8), cv2.MORPH_OPEN, EL(3))
+        z[yy < lid[None, :]] = 0
+        c = cv2.morphologyEx(((d > 24) & (z > 0)).astype(np.uint8), cv2.MORPH_CLOSE, EL(6))
+        c = cv2.morphologyEx(c, cv2.MORPH_OPEN, EL(4))
         k, lb, st, _ = cv2.connectedComponentsWithStats(c)
-        c = (lb == 1 + np.argmax(st[1:, 4])).astype(np.uint8)
-        cn, _ = cv2.findContours(c, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE); cv2.drawContours(ball, cn, -1, 1, -1)
+        hull = cv2.convexHull(np.argwhere(lb == 1 + np.argmax(st[1:, 4]))[:, ::-1].astype(np.int32))
+        ball |= cv2.fillConvexPoly(np.zeros((H, W), np.uint8), hull, 1) & z
     ball_in = soft(cv2.erode(ball, EL(1)), 1.0)
     rest = soft(ma) * (1 - ball_in)
     # the eyes go underneath with a small overlap, so no gap shows at their edge
