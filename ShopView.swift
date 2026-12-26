@@ -930,8 +930,8 @@ struct TreatsView: View {
 
 /// Where each spot's item stands around the cat, in the same space the cat is drawn in (CatArt placement .room).
 /// The bed is under the cat; the other spots use the whole screen around it, each in its own place so nothing
-/// hides another: the wall thing over the cat's head, the climber at the left edge, the floor thing at the right
-/// edge, the toy in front at the bottom left.
+/// hides another: the wall thing over the cat's head, the climber at the left edge (behind the bed), the floor thing
+/// at the right edge on the floor line (in front of the bed), the toy in front at the bottom left.
 enum CozyLayout {
     static func frame(_ item: CozyItem, in size: CGSize) -> CGRect {
         let (u, floorY) = CatArt.roomFrame(size)
@@ -960,40 +960,72 @@ enum CozyLayout {
         case .climb:
             fit(w * 0.30, h * 0.36)
             let x = 0.01 * w
-            // stands farther back than the bed, so the bed never hides it
-            return CGRect(x: x, y: floorY - 0.24 * u - fh, width: fw, height: fh)
+            // tall climbers stand farther back than the bed, so the bed never hides them; the low tunnel lies
+            // on the cat's floor line instead, so it doesn't look lifted
+            let back = item.aspect > 1.3 ? -0.04 : 0.24
+            return CGRect(x: x, y: floorY - back * u - fh, width: fw, height: fh)
         case .floor:
             fit(w * 0.25, h * 0.20)
-            return CGRect(x: w * 0.99 - fw, y: floorY - 0.20 * u - fh, width: fw, height: fh)
+            // on the cat's own floor line, a little nearer than the bed (drawn after it), so it stands on the floor
+            return CGRect(x: w * 0.99 - fw, y: floorY + 0.08 * u - fh, width: fw, height: fh)
         case .toy:
-            fit(w * 0.22, h * 0.10)
-            return CGRect(x: w * 0.04, y: floorY + 0.13 * h - fh, width: fw, height: fh)
+            // a bag or a ball tower is something a cat could climb into, so it is bigger than a ball or a mouse
+            let big = CozyLayout.bigToys.contains(item.id)
+            fit(w * (big ? 0.38 : 0.22), h * (big ? 0.15 : 0.10))
+            return CGRect(x: w * 0.03, y: floorY + (big ? 0.155 : 0.13) * h - fh, width: fw, height: fh)
         case .bed:
             return .zero
         }
     }
 
+    static let bigToys: Set<String> = ["bag", "track"]
+
+    /// things that stand on the floor get a soft shadow under them (not wall things, the window hammock or beds,
+    /// whose pictures have their own)
+    static func standsOnFloor(_ item: CozyItem) -> Bool {
+        switch item.spot {
+        case .floor, .toy: return true
+        case .climb: return item.id != "hammock"
+        case .wall, .bed: return false
+        }
+    }
+
     /// behind the cat, back to front (the toy goes in front of the cat)
-    static let behind: [CozySpot] = [.wall, .climb, .floor, .bed]
+    static let behind: [CozySpot] = [.wall, .climb, .bed, .floor]
 
 /// How a cat sits in a bed, in fractions of the bed picture: `cx`, `seat` = where the cat's paws rest;
     /// `hole` = the hollow the cat sits in (an ellipse). Everything of the bed below the hollow's middle and
     /// outside it is the front rim, drawn again over the cat so it sits down in the bed. `width` in cat size units.
-    struct Bed { var cx: CGFloat = 0.5; var seat: CGFloat; var hole: CGRect?; var width: CGFloat }
+    /// `solid`: the bed's front is a wall all the way across (a box, a cup, a basket), so all of it below the
+    /// hollow covers the cat; otherwise only the part under the hollow does, fading at its sides.
+    struct Bed { var cx: CGFloat = 0.5; var seat: CGFloat; var hole: CGRect?; var width: CGFloat; var solid = false }
     static func ellipse(_ cx: CGFloat, _ cy: CGFloat, _ rx: CGFloat, _ ry: CGFloat) -> CGRect {
         CGRect(x: cx - rx, y: cy - ry, width: rx * 2, height: ry * 2)
     }
     static let beds: [String: Bed] = [
         "donut": Bed(seat: 0.62, hole: ellipse(0.5, 0.37, 0.27, 0.19), width: 0.98),
-        "basket": Bed(seat: 0.52, hole: ellipse(0.5, 0.30, 0.38, 0.15), width: 0.86),
+        "basket": Bed(seat: 0.52, hole: ellipse(0.5, 0.30, 0.38, 0.15), width: 0.86, solid: true),
         "cloud": Bed(seat: 0.66, hole: ellipse(0.5, 0.50, 0.25, 0.15), width: 1.09),
-        "box": Bed(cx: 0.47, seat: 0.55, hole: ellipse(0.47, 0.20, 0.30, 0.12), width: 0.86),
+        "box": Bed(cx: 0.47, seat: 0.55, hole: ellipse(0.47, 0.20, 0.30, 0.12), width: 0.86, solid: true),
         "strawberry": Bed(seat: 0.97, hole: nil, width: 1.20),        // the cat sits in front of its cave
-        "teacup": Bed(cx: 0.43, seat: 0.50, hole: ellipse(0.43, 0.20, 0.33, 0.10), width: 0.90),
+        "teacup": Bed(cx: 0.43, seat: 0.50, hole: ellipse(0.43, 0.20, 0.33, 0.10), width: 0.90, solid: true),
         "sofa": Bed(seat: 0.66, hole: ellipse(0.5, 0.50, 0.28, 0.13), width: 0.94),
         "heatpad": Bed(seat: 0.45, hole: nil, width: 0.86),           // flat: the cat sits on top
     ]
     static func bed(_ item: CozyItem) -> Bed { beds[item.id] ?? Bed(seat: 0.6, hole: nil, width: 1.06) }
+}
+
+/// A soft shadow on the floor under a thing, so it stands on the floor instead of floating.
+struct CozyContactShadow: View {
+    let frame: CGRect
+    var body: some View {
+        Ellipse()
+            .fill(Color(hex: 0x5A2018).opacity(0.22))
+            .frame(width: frame.width * 0.82, height: max(4, frame.width * 0.10))
+            .blur(radius: max(2, frame.width * 0.03))
+            .position(x: frame.midX, y: frame.maxY - frame.width * 0.02)
+            .allowsHitTesting(false)
+    }
 }
 
 /// The front rim of the bed, over the cat, so the cat sits down in the bed instead of in front of it.
@@ -1001,30 +1033,35 @@ struct CozyBedFront: View {
     let item: CozyItem
     let size: CGSize
     var body: some View {
-        if let hole = CozyLayout.bed(item).hole {
+        let bed = CozyLayout.bed(item)
+        if let hole = bed.hole {
             let f = CozyLayout.frame(item, in: size)
             Image(item.art).resizable().scaledToFit()
                 .frame(width: f.width, height: f.height)
                 .mask {
-                    // only the bed's front: below the lower edge of the hollow and across its width, fading out at
-                    // the hollow's sides. A tail lying over the bed's side stays in front of it, and anything going
-                    // down into the bed is hidden along the curve of the rim, not along a straight line.
+                    // only the bed's front, fully covering: below the lower edge of the hollow. A tail lying over the
+                    // bed's side stays in front of it, and anything going down into the bed is hidden along the curve
+                    // of the rim, not along a straight line.
                     Canvas { ctx, s in
-                        let h = CGRect(x: hole.minX * s.width, y: hole.minY * s.height, width: hole.width * s.width, height: hole.height * s.height)
+                        // the front is at least as wide as the cat's hind paws (about 0.37 u to each side), so no paw
+                        // sits on a see-through edge; past the hollow it follows the same curve down into the bed
+                        let rx = max(hole.width / 2, 0.37 / bed.width)
+                        let h = CGRect(x: (hole.midX - rx) * s.width, y: hole.minY * s.height, width: rx * 2 * s.width, height: hole.height * s.height)
                         var front = Path()
                         let steps = 24
-                        front.move(to: CGPoint(x: h.minX, y: s.height))
+                        // a solid front reaches the bed's sides; an open one stops at the hollow's sides
+                        let left = bed.solid ? 0 : h.minX, right = bed.solid ? s.width : h.maxX
+                        front.move(to: CGPoint(x: left, y: s.height))
+                        if bed.solid { front.addLine(to: CGPoint(x: 0, y: h.midY)) }
                         for i in 0...steps {
                             let a = Double.pi - Double.pi * Double(i) / Double(steps)
                             front.addLine(to: CGPoint(x: h.midX + h.width / 2 * CGFloat(cos(a)), y: h.midY + h.height / 2 * CGFloat(sin(a))))
                         }
-                        front.addLine(to: CGPoint(x: h.maxX, y: s.height))
+                        if bed.solid { front.addLine(to: CGPoint(x: s.width, y: h.midY)) }
+                        front.addLine(to: CGPoint(x: right, y: s.height))
                         front.closeSubpath()
                         ctx.addFilter(.blur(radius: 1.5))
-                        ctx.fill(front, with: .linearGradient(
-                            Gradient(stops: [.init(color: .clear, location: 0), .init(color: .black, location: 0.12),
-                                             .init(color: .black, location: 0.88), .init(color: .clear, location: 1)]),
-                            startPoint: CGPoint(x: h.minX, y: 0), endPoint: CGPoint(x: h.maxX, y: 0)))
+                        ctx.fill(front, with: .color(.black))
                     }
                 }
                 .position(x: f.midX, y: f.midY)
@@ -1058,6 +1095,7 @@ struct CozyBackItems: View {
             ForEach(CozyLayout.behind, id: \.self) { spot in
                 if let item = items[spot] {
                     let f = CozyLayout.frame(item, in: size)
+                    if CozyLayout.standsOnFloor(item) { CozyContactShadow(frame: f) }
                     Image(item.art).resizable().scaledToFit()
                         .frame(width: f.width, height: f.height)
                         .position(x: f.midX, y: f.midY)
@@ -1080,6 +1118,7 @@ struct CozyToy: View {
     var body: some View {
         let f = CozyLayout.frame(item, in: size)
         let lift = sin(hop * .pi) * f.height * 0.9
+        CozyContactShadow(frame: f).opacity(1 - 0.6 * sin(hop * .pi))
         Image(item.art).resizable().scaledToFit()
             .frame(width: f.width, height: f.height)
             .rotationEffect(.degrees(Double(hop) * 360))

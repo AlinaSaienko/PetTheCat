@@ -5,8 +5,8 @@ R='/home/user/petthecat/'
 cat_src=open(R+'Catalog.swift').read(); shop=open(R+'ShopView.swift').read(); glow=open(R+'GlowArt.swift').read()
 ITEMS={m.group(1):(m.group(2),float(m.group(3))) for m in re.finditer(r'CozyItem\(id: "(\w+)", name: "[^"]+", spot: \.(\w+), price: \d+, aspect: ([\d.]+)\)',cat_src)}
 BEDS={}
-for m in re.finditer(r'"(\w+)": Bed\((?:cx: ([\d.]+), )?seat: ([\d.]+), hole: (nil|ellipse\(([\d., ]+)\)), width: ([\d.]+)\)',shop):
-    BEDS[m.group(1)]=dict(cx=float(m.group(2) or 0.5),seat=float(m.group(3)),hole=[float(v) for v in m.group(5).split(',')] if m.group(5) else None,width=float(m.group(6)))
+for m in re.finditer(r'"(\w+)": Bed\((?:cx: ([\d.]+), )?seat: ([\d.]+), hole: (nil|ellipse\(([\d., ]+)\)), width: ([\d.]+)(, solid: true)?\)',shop):
+    BEDS[m.group(1)]=dict(cx=float(m.group(2) or 0.5),seat=float(m.group(3)),hole=[float(v) for v in m.group(5).split(',')] if m.group(5) else None,width=float(m.group(6)),solid=bool(m.group(7)))
 P={}
 for m in re.finditer(r'"(\w+)": Painted\(eyes: .*?hinge: \(([\d.]+), ([\d.]+)\)',glow,re.S): P[m.group(1)]=(float(m.group(2)),float(m.group(3)))
 def load(path):
@@ -40,17 +40,19 @@ def frame(iid,W,H):
         return fw,fh
     if spot=='wall':
         bottom=catTop-0.01*H; top=max(H*0.13,bottom-0.17*H); fw,fh=fit(W*0.56,bottom-top); return (mid-fw/2,bottom-fh,fw,fh)
-    if spot=='climb': fw,fh=fit(W*0.30,H*0.36); return (0.01*W, fl-0.24*u-fh, fw, fh)
-    if spot=='floor': fw,fh=fit(W*0.25,H*0.20); return (W*0.99-fw, fl-0.20*u-fh, fw, fh)
-    if spot=='toy': fw,fh=fit(W*0.22,H*0.10); return (W*0.04, fl+0.13*H-fh, fw, fh)
+    if spot=='climb': fw,fh=fit(W*0.30,H*0.36); back=-0.04 if asp>1.3 else 0.24; return (0.01*W, fl-back*u-fh, fw, fh)
+    if spot=='floor': fw,fh=fit(W*0.25,H*0.20); return (W*0.99-fw, fl+0.08*u-fh, fw, fh)
+    if spot=='toy':
+        big=iid in ('bag','track'); fw,fh=fit(W*(0.38 if big else 0.22),H*(0.15 if big else 0.10)); return (W*0.03, fl+(0.155 if big else 0.13)*H-fh, fw, fh)
 def bed_front_mask(iid,w,h):
     b=BEDS[iid]
     if not b['hole']: return None
-    cx,cy,rx,ry=b['hole']; m=np.zeros((h,w),np.float32)
-    pts=[(cx*w-rx*w,h)]+[(cx*w+rx*w*math.cos(a),cy*h+ry*h*math.sin(a)) for a in np.linspace(math.pi,0,25)]+[(cx*w+rx*w,h)]
+    cx,cy,rx,ry=b['hole']; m=np.zeros((h,w),np.float32); rx=max(rx,0.37/b['width'])
+    arc=[(cx*w+rx*w*math.cos(a),cy*h+ry*h*math.sin(a)) for a in np.linspace(math.pi,0,25)]
+    if b['solid']:
+        cv2.fillPoly(m,[np.int32([(0,h),(0,cy*h)]+arc+[(w,cy*h),(w,h)])],1.0); return cv2.GaussianBlur(m,(0,0),1.5)
+    pts=[(cx*w-rx*w,h)]+arc+[(cx*w+rx*w,h)]
     cv2.fillPoly(m,[np.int32(pts)],1.0)
-    xs=(np.arange(w)-(cx-rx)*w)/(2*rx*w)
-    g=np.clip(np.minimum(xs,1-xs)/0.12,0,1); m*=g[None,:]
     return cv2.GaussianBlur(m,(0,0),1.5)
 def tail_bend(tail,body,hinge_px,amp,phase):
     """TailBend: weights from distance to the body along the tail, wave from base to tip"""
@@ -65,16 +67,24 @@ def tail_bend(tail,body,hinge_px,amp,phase):
     c,s=np.cos(t),np.sin(t)
     mx=hinge_px[0]+dx*c-dy*s; my=hinge_px[1]+dx*s+dy*c
     return cv2.remap(tail,mx.astype(np.float32),my.astype(np.float32),cv2.INTER_LINEAR,borderValue=0)
+def shadow(img,x,y,w,h):
+    H,W=img.shape[:2]; m=np.zeros((H,W),np.float32)
+    cv2.ellipse(m,(int(x+w/2),int(y+h-w*0.02)),(int(w*0.41),int(max(2,w*0.05))),0,0,360,1,-1)
+    m=cv2.GaussianBlur(m,(0,0),max(2,w*0.03))*0.22
+    img[:]=img*(1-m[...,None])+np.array([0x18,0x20,0x5A])[None,None,:]/255*m[...,None]
 def scene(cat,items,room=None,W=440,H=956,phase=0.0,amp=0.16*0.55,cozy=True,chrome=True):
     img=np.full((H,W,3),(0.902,0.941,0.969),np.float32)[...,::-1].copy()  # cream
     img[:]=np.array([247,241,233])[::-1]/255
     if room:
         r=art('room_'+room); sc=max(W/r.shape[1],H/r.shape[0]); rw,rh=r.shape[1]*sc,r.shape[0]*sc
         over(img,r,(W-rw)/2,(H-rh)/2,rw,rh)
-    order=['wall','climb','floor','bed']
+    order=['wall','climb','bed','floor']
     for sp in order:
         for i in items:
-            if ITEMS[i][0]==sp: over(img,art('cozy_'+i),*frame(i,W,H))
+            if ITEMS[i][0]==sp:
+                x,y,w,h=frame(i,W,H)
+                if sp in ('floor',) or (sp=='climb' and i!='hammock'): shadow(img,x,y,w,h)
+                over(img,art('cozy_'+i),x,y,w,h)
     u,fl=room_frame(W,H) if cozy else (min(W*0.88,H*0.55),H*0.72)
     k=u/220; ox=W/2-10*k
     fx,fy=ox-160*k,fl-272*k; fs=320*k
@@ -91,7 +101,8 @@ def scene(cat,items,room=None,W=440,H=956,phase=0.0,amp=0.16*0.55,cozy=True,chro
             x,y,w,h=frame(i,W,H); m=bed_front_mask(i,int(round(w)),int(round(h)))
             if m is not None: over(img,art('cozy_'+i),x,y,w,h,mask=m)
     for i in items:
-        if ITEMS[i][0]=='toy': over(img,art('cozy_'+i),*frame(i,W,H))
+        if ITEMS[i][0]=='toy':
+            x,y,w,h=frame(i,W,H); shadow(img,x,y,w,h); over(img,art('cozy_'+i),x,y,w,h)
     if chrome:
         def pill(x0,y0,x1,y1,col=(0.85,0.82,0.78)):
             cv2.rectangle(img,(int(x0),int(y0)),(int(x1),int(y1)),col,-1)

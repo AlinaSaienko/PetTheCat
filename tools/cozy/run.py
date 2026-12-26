@@ -3,7 +3,7 @@ from scene import *
 import cv2,numpy as np
 cfg=[('ginger',['donut'],None),('black',[],None),('frost',['donut','tunnel','plant','lights','mouse'],'sunny'),
      ('white',['basket','tree','lamp','bunting','yarn'],'cabin'),('cocoa',['cloud','post','shelf','clock','feather'],'attic'),
-     ('siamese',['box','hammock','fountain','frame','fish'],'balcony'),('blue',['moon','tree','bowl','lights','jingle'],'sunny'),
+     ('siamese',['box','hammock','fountain','frame','fish'],'balcony'),('blue',['donut','tree','bowl','lights','jingle'],'sunny'),
      ('elf',['teacup','tunnel','fishrug','bunting','carrot'],'cabin'),('midnight',['sofa','post','starcushion','clock','robot'],'attic'),
      ('greytabby',['strawberry','hammock','plant','frame','springs'],'balcony'),('gingerbread',['heatpad','tree','lamp','lights','bag'],'sunny'),
      ('reindeer',['donut'],None)]
