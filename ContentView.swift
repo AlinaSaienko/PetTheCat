@@ -78,18 +78,16 @@ struct ContentView: View {
     private var breed: Breed { store.selectedBreed }
     /// what flies out of this cat while petted (Pet Magic, or a Glow Fluff cat's own sparkles)
     private var magic: Magic? { store.activeMagic(for: breed) }
-    /// Cozy Corner: the room behind the cat (nil = the plain background) and what stands in it
-    private var room: CozyRoom? { store.activeRoom }
-    private var roomItems: [CozySpot: CozyItem] {
-        var d: [CozySpot: CozyItem] = [:]
-        for s in CozySpot.allCases { d[s] = store.cozyItem(on: s) }
-        return d
-    }
+    /// Cozy Corner, this cat's own: the room behind it (nil = the plain background) and what stands around it
+    private var room: CozyRoom? { store.room(for: breed.id) }
+    private var roomItems: [CozySpot: CozyItem] { store.cozyItems(for: breed.id) }
+    /// a room or anything around the cat: the cat is drawn smaller so it all fits
+    private var cozy: Bool { room != nil || !roomItems.isEmpty }
     private var toyHop: CGFloat { toyTapped.map { CGFloat(min(1, max(0, (clock - $0) / 0.6))) } ?? 0 }
 
     /// the cat as it looks right now (drawing + hit-testing live in CatArt.swift)
     private var art: CatArt {
-        CatArt(breed: breed, placement: room == nil ? .screen : .room, intensity: intensity, irritation: irritation, squish: squish, lean: lean,
+        CatArt(breed: breed, placement: cozy ? .room : .screen, intensity: intensity, irritation: irritation, squish: squish, lean: lean,
                touching: touching, zone: zone, phase: phase, tailPhase: tailPhase, clock: clock, meow: meowTimer > 0, words: words,
                onDark: colorScheme == .dark, quietJoy: magic != nil)
     }
@@ -105,7 +103,6 @@ struct ContentView: View {
                 Palette.cream.ignoresSafeArea()
                 if let room = room {
                     CozyRoomPicture(room: room).ignoresSafeArea()
-                    CozyBackItems(items: roomItems, size: geo.size)
                 } else if colorScheme == .dark {
                     // a faint warm glow behind the cat, so dark cats don't disappear into the background
                     RadialGradient(colors: [Color(red: 1, green: 0.84, blue: 0.67).opacity(0.13), .clear],
@@ -115,6 +112,7 @@ struct ContentView: View {
                         .allowsHitTesting(false)
                         .accessibilityHidden(true)
                 }
+                if cozy { CozyBackItems(items: roomItems, size: geo.size) }
                 if let m = magic, m.backdrop, skyGlow > 0.01 {
                     Canvas { ctx, size in
                         AuroraSky.draw(in: ctx, size: size, time: reduceMotion ? 0.9 : clock, strength: skyGlow, colors: skyColors)
@@ -156,7 +154,8 @@ struct ContentView: View {
                         if !down { releaseFinger() }
                     }
                     .accessibilityLabel("\(breed.name) cat. Drag on the cat to pet it.")
-                if room != nil, let toy = roomItems[.toy] {
+                if let bed = roomItems[.bed] { CozyBedFront(item: bed, size: geo.size) }
+                if let toy = roomItems[.toy] {
                     CozyToy(item: toy, size: geo.size, hop: toyHop) { playWithToy(toy) }
                 }
                 Canvas { ctx, _ in PetSparkle.draw(sparkles, in: ctx) }

@@ -540,39 +540,64 @@ final class CopyVariantTests: XCTestCase {
 
     // MARK: Cozy Corner
 
-    func testCozyStartersAndSpending() {
+    func testCozyEachCatHasItsOwnCornerAndChoicesStandAlone() {
         var d = CollectionData()
         d.opened = 100   // 500 treats from boxes
-        XCTAssertNil(d.cozyData.activeRoom, "no room until one is picked")
-        XCTAssertEqual(d.cozyData.item(on: .bed)?.id, "donut")
-        XCTAssertEqual(d.cozyData.item(on: .toy)?.id, "yarn")
-        XCTAssertNil(d.cozyData.item(on: .wall))
+        let c0 = d.cozyData
+        XCTAssertNil(c0.room(for: "blue"), "no room until one is picked")
+        XCTAssertTrue(c0.items(for: "blue").isEmpty, "nothing appears by itself, not even the free starters")
+        XCTAssertFalse(c0.isSetUp("blue"))
         let before = d.treats
         var c = CozyData()
         c.owned = ["cloud", "cabin"]
-        c.room = "cabin"; c.roomAt = 1
-        c.placed = ["bed": "cloud", "toy": "none"]; c.placedAt = ["bed": 1, "toy": 1]
+        var blue = CozyLook()
+        blue.placed = ["toy": "yarn"]; blue.placedAt = ["toy": 1]          // only the yarn ball: no room, no bed
+        var white = CozyLook()
+        white.room = "cabin"; white.roomAt = 1
+        white.placed = ["bed": "cloud"]; white.placedAt = ["bed": 1]
+        c.cats = ["blue": blue, "white": white]
         d.cozy = c
         XCTAssertEqual(d.treats, before - 90 - 150)
-        XCTAssertEqual(d.cozyData.activeRoom?.id, "cabin")
-        XCTAssertEqual(d.cozyData.item(on: .bed)?.id, "cloud")
-        XCTAssertNil(d.cozyData.item(on: .toy))
+        XCTAssertNil(d.cozyData.room(for: "blue"))
+        XCTAssertEqual(d.cozyData.items(for: "blue").map(\.value.id), ["yarn"])
+        XCTAssertTrue(d.cozyData.isSetUp("blue"))
+        XCTAssertEqual(d.cozyData.room(for: "white")?.id, "cabin")
+        XCTAssertEqual(d.cozyData.item(on: .bed, for: "white")?.id, "cloud")
+        XCTAssertNil(d.cozyData.item(on: .toy, for: "white"))
+        XCTAssertNil(d.cozyData.room(for: "ginger"))
         // an item that isn't owned never shows, even if a device says it stands there
-        c.placed["floor"] = "fountain"; c.placedAt["floor"] = 2
-        XCTAssertNil(c.item(on: .floor))
+        c.cats["blue"]?.placed["floor"] = "fountain"; c.cats["blue"]?.placedAt["floor"] = 2
+        XCTAssertNil(c.item(on: .floor, for: "blue"))
     }
 
-    func testCozyMergeKeepsPurchasesAndNewestChoice() {
+    func testCozyMergeKeepsPurchasesAndNewestChoicePerCat() {
         var a = CozyData(), b = CozyData()
-        a.owned = ["moon"]; a.room = "sunny"; a.roomAt = 10; a.placed = ["bed": "moon"]; a.placedAt = ["bed": 10]
-        b.owned = ["attic"]; b.room = "attic"; b.roomAt = 20; b.placed = ["bed": "donut"]; b.placedAt = ["bed": 5]
+        var la = CozyLook(); la.room = "sunny"; la.roomAt = 10; la.placed = ["bed": "moon"]; la.placedAt = ["bed": 10]
+        var lb = CozyLook(); lb.room = "attic"; lb.roomAt = 20; lb.placed = ["bed": "donut"]; lb.placedAt = ["bed": 5]
+        a.owned = ["moon"]; a.cats = ["blue": la]
+        b.owned = ["attic"]; b.cats = ["blue": lb, "white": lb]
         let m = a.merged(with: b)
         XCTAssertEqual(Set(m.owned), ["moon", "attic"])
-        XCTAssertEqual(m.room, "attic")
-        XCTAssertEqual(m.placed["bed"], "moon")
-        // old saved data without Cozy Corner still loads
+        XCTAssertEqual(m.cats["blue"]?.room, "attic")
+        XCTAssertEqual(m.cats["blue"]?.placed["bed"], "moon")
+        XCTAssertEqual(m.cats["white"]?.room, "attic")
+        // old saved data (no Cozy Corner, or the first shared-room test build) still loads
         let old = try! JSONDecoder().decode(CozyData.self, from: Data("{}".utf8))
         XCTAssertEqual(old, CozyData())
+        let shared = try! JSONDecoder().decode(CozyData.self, from: Data(#"{"owned":["moon"],"room":"sunny","placed":{"bed":"moon"}}"#.utf8))
+        XCTAssertEqual(shared.owned, ["moon"])
+        XCTAssertTrue(shared.cats.isEmpty)
+    }
+
+    func testCozyBedsSeatTheCat() {
+        for i in CozyItem.on(.bed) { XCTAssertNotNil(CozyLayout.beds[i.id], i.id) }
+        let size = CGSize(width: 390, height: 844)
+        let floorY = CatArt.roomFrame(size).floorY
+        for i in CozyItem.on(.bed) {
+            let f = CozyLayout.frame(i, in: size), b = CozyLayout.bed(i)
+            XCTAssertEqual(f.minY + b.seat * f.height, floorY, accuracy: 0.5, "\(i.id): the cat's paws rest on its seat")
+            XCTAssertEqual(f.minX + b.cx * f.width, size.width / 2, accuracy: 0.5, i.id)
+        }
     }
 
     func testCozyItemsHaveArtAndSpots() {

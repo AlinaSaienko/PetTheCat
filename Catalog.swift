@@ -602,36 +602,55 @@ struct CozyItem: Identifiable, Equatable {
     static func on(_ spot: CozySpot) -> [CozyItem] { all.filter { $0.spot == spot } }
 }
 
-/// Cozy Corner, saved with the collection. Bought things only grow; the room and each spot carry
-/// a time stamp, so the newer choice wins between devices (see merged(with:)).
-struct CozyData: Codable, Equatable {
-    /// rooms and items bought (ids; rooms and items never share an id)
-    var owned: [String] = []
-    /// the room in use: nil = never picked (no room yet), "none" = turned off
+/// One cat's corner: its room and what stands on each spot. Each choice carries a time stamp, so the newer one
+/// wins between devices (see CozyData.merged(with:)).
+struct CozyLook: Codable, Equatable {
+    /// the room behind the cat: nil or "none" = the plain background
     var room: String?
     var roomAt: Double = 0
-    /// spot → item standing there ("none" = empty on purpose). A spot missing here shows its free starter.
+    /// spot → item standing there ("none" = taken out). A spot missing here is empty.
     var placed: [String: String] = [:]
     var placedAt: [String: Double] = [:]
 
     init() {}
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
-        owned = try c.decodeIfPresent([String].self, forKey: .owned) ?? []
         room = try c.decodeIfPresent(String.self, forKey: .room)
         roomAt = try c.decodeIfPresent(Double.self, forKey: .roomAt) ?? 0
         placed = try c.decodeIfPresent([String: String].self, forKey: .placed) ?? [:]
         placedAt = try c.decodeIfPresent([String: Double].self, forKey: .placedAt) ?? [:]
     }
 
-    func merged(with r: CozyData) -> CozyData {
+    func merged(with r: CozyLook) -> CozyLook {
         var d = self
-        d.owned = Array(Set(d.owned).union(r.owned)).sorted()
         if r.roomAt > d.roomAt { d.room = r.room; d.roomAt = r.roomAt }
         for (k, v) in r.placed where (r.placedAt[k] ?? 0) > (d.placedAt[k] ?? 0) {
             d.placed[k] = v
             d.placedAt[k] = r.placedAt[k]
         }
+        return d
+    }
+}
+
+/// Cozy Corner, saved with the collection. Rooms and items are bought once and can be used by every cat;
+/// each cat has its own room and its own things (`cats`, by cat id). Bought things only grow.
+struct CozyData: Codable, Equatable {
+    /// rooms and items bought (ids; rooms and items never share an id)
+    var owned: [String] = []
+    /// each cat's corner, by cat id. A cat that isn't here has no room and nothing around it.
+    var cats: [String: CozyLook] = [:]
+
+    init() {}
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        owned = try c.decodeIfPresent([String].self, forKey: .owned) ?? []
+        cats = try c.decodeIfPresent([String: CozyLook].self, forKey: .cats) ?? [:]
+    }
+
+    func merged(with r: CozyData) -> CozyData {
+        var d = self
+        d.owned = Array(Set(d.owned).union(r.owned)).sorted()
+        for (cat, look) in r.cats { d.cats[cat] = (d.cats[cat] ?? CozyLook()).merged(with: look) }
         return d
     }
 
@@ -643,20 +662,29 @@ struct CozyData: Codable, Equatable {
     func owns(room: CozyRoom) -> Bool { room.price == 0 || owned.contains(room.id) }
     func owns(item: CozyItem) -> Bool { item.price == 0 || owned.contains(item.id) }
 
-    /// the room behind the cats, nil = plain background
-    var activeRoom: CozyRoom? {
-        guard let id = room, let r = CozyRoom.by(id), owns(room: r) else { return nil }
+    /// the room behind this cat, nil = plain background
+    func room(for cat: String) -> CozyRoom? {
+        guard let id = cats[cat]?.room, let r = CozyRoom.by(id), owns(room: r) else { return nil }
         return r
     }
 
-    /// what stands on a spot: the player's pick, else the free starter (the donut bed, the yarn ball)
-    func item(on spot: CozySpot) -> CozyItem? {
-        switch placed[spot.rawValue] {
-        case "none"?: return nil
-        case let id?: if let i = CozyItem.by(id), i.spot == spot, owns(item: i) { return i }; return nil
-        case nil: return CozyItem.on(spot).first { $0.price == 0 }
-        }
+    /// what stands on a spot next to this cat (nil = nothing; only what the player put there)
+    func item(on spot: CozySpot, for cat: String) -> CozyItem? {
+        guard let id = cats[cat]?.placed[spot.rawValue], let i = CozyItem.by(id), i.spot == spot, owns(item: i) else { return nil }
+        return i
     }
+
+    /// everything standing around this cat, by spot
+    func items(for cat: String) -> [CozySpot: CozyItem] {
+        var d: [CozySpot: CozyItem] = [:]
+        for s in CozySpot.allCases { d[s] = item(on: s, for: cat) }
+        return d
+    }
+
+    /// the cat has a room or anything around it (the pet screen then makes room for it)
+    func isSetUp(_ cat: String) -> Bool { room(for: cat) != nil || !items(for: cat).isEmpty }
+    /// the player has set up any cat's corner (the store's Corner dot goes away)
+    var anySetUp: Bool { !cats.isEmpty }
 }
 
 extension CollectionData {

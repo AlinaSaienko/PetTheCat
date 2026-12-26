@@ -935,6 +935,12 @@ enum CozyLayout {
         let w = size.width, mid = w / 2
         // the box an item fits in: centre x, bottom y, largest width and height
         let box: (x: CGFloat, bottom: CGFloat, w: CGFloat, h: CGFloat)
+        if item.spot == .bed {
+            // a bed is placed so the cat sits down in it: its seat line is on the cat's floor line
+            let b = bed(item)
+            let fw = b.width * u, fh = fw / item.aspect
+            return CGRect(x: mid - b.cx * fw, y: floorY - b.seat * fh, width: fw, height: fh)
+        }
         switch item.spot {
         case .bed:   box = (mid, floorY + 0.13 * u, 1.3 * u, 0.78 * u)
         case .climb: box = (max(0.30 * u, mid - 0.62 * u), floorY - 0.02 * u, 0.72 * u, 1.3 * u)
@@ -949,6 +955,51 @@ enum CozyLayout {
 
     /// behind the cat, back to front (the toy goes in front of the cat)
     static let behind: [CozySpot] = [.wall, .climb, .floor, .bed]
+
+    /// How a cat sits in a bed, in fractions of the bed picture: `cx`, `seat` = where the cat's paws rest;
+    /// `hole` = the hollow the cat sits in (an ellipse). Everything of the bed below the hollow's middle and
+    /// outside it is the front rim, drawn again over the cat so it sits down in the bed. `width` in cat size units.
+    struct Bed { var cx: CGFloat = 0.5; var seat: CGFloat; var hole: CGRect?; var width: CGFloat }
+    static func ellipse(_ cx: CGFloat, _ cy: CGFloat, _ rx: CGFloat, _ ry: CGFloat) -> CGRect {
+        CGRect(x: cx - rx, y: cy - ry, width: rx * 2, height: ry * 2)
+    }
+    static let beds: [String: Bed] = [
+        "donut": Bed(seat: 0.62, hole: ellipse(0.5, 0.37, 0.27, 0.19), width: 1.30),
+        "basket": Bed(seat: 0.52, hole: ellipse(0.5, 0.30, 0.38, 0.15), width: 1.15),
+        "cloud": Bed(seat: 0.66, hole: ellipse(0.5, 0.50, 0.25, 0.15), width: 1.45),
+        "box": Bed(cx: 0.47, seat: 0.55, hole: ellipse(0.47, 0.20, 0.30, 0.12), width: 1.15),
+        "moon": Bed(cx: 0.62, seat: 0.64, hole: ellipse(0.62, 0.47, 0.22, 0.17), width: 1.30),
+        "strawberry": Bed(seat: 0.93, hole: nil, width: 1.15),        // the cat sits in front of its cave
+        "teacup": Bed(cx: 0.43, seat: 0.50, hole: ellipse(0.43, 0.20, 0.33, 0.10), width: 1.20),
+        "sofa": Bed(seat: 0.66, hole: ellipse(0.5, 0.50, 0.28, 0.13), width: 1.25),
+        "heatpad": Bed(seat: 0.45, hole: nil, width: 1.15),           // flat: the cat sits on top
+    ]
+    static func bed(_ item: CozyItem) -> Bed { beds[item.id] ?? Bed(seat: 0.6, hole: nil, width: 1.2) }
+}
+
+/// The front rim of the bed, over the cat, so the cat sits down in the bed instead of in front of it.
+struct CozyBedFront: View {
+    let item: CozyItem
+    let size: CGSize
+    var body: some View {
+        if let hole = CozyLayout.bed(item).hole {
+            let f = CozyLayout.frame(item, in: size)
+            Image(item.art).resizable().scaledToFit()
+                .frame(width: f.width, height: f.height)
+                .mask {
+                    Canvas { ctx, s in
+                        let h = CGRect(x: hole.minX * s.width, y: hole.minY * s.height, width: hole.width * s.width, height: hole.height * s.height)
+                        ctx.fill(Path(CGRect(x: 0, y: h.midY, width: s.width, height: s.height - h.midY)), with: .color(.black))
+                        ctx.blendMode = .destinationOut
+                        ctx.addFilter(.blur(radius: 1.5))
+                        ctx.fill(Path(ellipseIn: h), with: .color(.black))
+                    }
+                }
+                .position(x: f.midX, y: f.midY)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+        }
+    }
 }
 
 /// The room picture, filling the space and cut to it.
@@ -1041,10 +1092,10 @@ struct CozyCornerView: View {
     }
     private var rooms: [CozyRoom] { CozyRoom.all.filter(available) }
 
-    /// the room in the preview: the one picked in the Rooms tab, else the one in use, else the starter
-    private var previewRoom: CozyRoom {
-        if let id = picked["rooms"], let r = CozyRoom.by(id) { return r }
-        return store.activeRoom ?? CozyRoom.all[0]
+    /// the room in the preview: the one picked in the Rooms tab ("none" = no room), else this cat's room
+    private var previewRoom: CozyRoom? {
+        if let id = picked["rooms"] { return CozyRoom.by(id) }
+        return store.room(for: cat.id)
     }
     /// the item on each spot in the preview: the one being looked at, else what stands there
     private var previewItems: [CozySpot: CozyItem] {
@@ -1052,7 +1103,7 @@ struct CozyCornerView: View {
         for s in CozySpot.allCases {
             if let id = picked[s.rawValue] {
                 if let i = CozyItem.by(id) { d[s] = i }
-            } else if let i = store.cozyItem(on: s) { d[s] = i }
+            } else if let i = store.cozyItem(on: s, for: cat.id) { d[s] = i }
         }
         return d
     }
@@ -1064,19 +1115,14 @@ struct CozyCornerView: View {
                 tabs
                 LazyVGrid(columns: columns, spacing: 10) {
                     if tab == "rooms" {
+                        noRoomTile
                         ForEach(rooms) { r in roomTile(r) }
                     } else if let spot = CozySpot(rawValue: tab) {
                         noneTile(spot)
                         ForEach(CozyItem.on(spot)) { i in itemTile(i) }
                     }
                 }
-                if store.activeRoom != nil {
-                    Button("Turn the room off") { store.useRoom("none"); picked["rooms"] = nil }
-                        .font(.system(size: 15, weight: .bold))
-                        .foregroundColor(Palette.link)
-                        .frame(maxWidth: .infinity, minHeight: 44)
-                }
-                Text("Every cat shares the room. Bought rooms and things are yours to keep and work in every room. Tap the toy to play.")
+                Text("Each cat has its own corner: pick a room and things for \(cat.name), then switch cats to set up the next one. Bought rooms and things are yours to keep and work for every cat. Tap the toy to play.")
                     .font(.system(size: 12))
                     .foregroundColor(Palette.muted)
                     .multilineTextAlignment(.center)
@@ -1101,7 +1147,7 @@ struct CozyCornerView: View {
             let size = CGSize(width: g.size.width, height: Self.sceneHeight)
             let items = previewItems
             ZStack(alignment: .topLeading) {
-                CozyRoomPicture(room: previewRoom)
+                if let room = previewRoom { CozyRoomPicture(room: room) } else { Palette.cream }
                 CozyBackItems(items: items, size: size)
                 TimelineView(.animation) { t in
                     let now = t.date.timeIntervalSinceReferenceDate
@@ -1113,6 +1159,7 @@ struct CozyCornerView: View {
                                    tailPhase: now * 1.6, clock: now).drawCat(ctx, s)
                         }
                         .allowsHitTesting(false)
+                        if let bed = items[.bed] { CozyBedFront(item: bed, size: size) }
                         if let toy = items[.toy] {
                             CozyToy(item: toy, size: size, hop: hop) { bounce() }
                         }
@@ -1126,7 +1173,7 @@ struct CozyCornerView: View {
         .clipShape(RoundedRectangle(cornerRadius: 28))
         .contentShape(RoundedRectangle(cornerRadius: 28))
         .overlay(alignment: .topLeading) {
-            Text(previewRoom.name)
+            Text("\(cat.name) · \(previewRoom?.name ?? "No room")")
                 .font(.system(size: 12, weight: .heavy))
                 .foregroundColor(.white)
                 .padding(.horizontal, 10).padding(.vertical, 5)
@@ -1135,7 +1182,7 @@ struct CozyCornerView: View {
         }
         .frame(maxWidth: .infinity)
         .accessibilityElement(children: .contain)
-        .accessibilityLabel("Preview: \(previewRoom.name)")
+        .accessibilityLabel("Preview: \(cat.name), \(previewRoom?.name ?? "no room")")
     }
 
     private func bounce() { toyTapped = Date() }
@@ -1188,11 +1235,20 @@ struct CozyCornerView: View {
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
+    private var noRoomTile: some View {
+        let inUse = store.room(for: cat.id) == nil
+        return tile(title: "No room", status: inUse ? "In use" : "", statusColor: Palette.red, selected: previewRoom == nil) {
+            Image(systemName: "nosign")
+                .font(.system(size: 28, weight: .semibold))
+                .foregroundColor(Palette.muted)
+        } action: { picked["rooms"] = "none" }
+    }
+
     private func roomTile(_ r: CozyRoom) -> some View {
-        let inUse = store.activeRoom?.id == r.id
+        let inUse = store.room(for: cat.id)?.id == r.id
         let status = inUse ? "In use" : store.owns(r) ? (r.price == 0 ? "Free" : "Owned") : "\(r.price) treats"
         return tile(title: r.name, status: status, statusColor: inUse ? Palette.red : Palette.muted,
-                    selected: previewRoom.id == r.id) {
+                    selected: previewRoom?.id == r.id) {
             Image(r.art).resizable().scaledToFill()
                 .frame(width: 58, height: 58)
                 .clipShape(RoundedRectangle(cornerRadius: 12))
@@ -1200,8 +1256,8 @@ struct CozyCornerView: View {
     }
 
     private func itemTile(_ i: CozyItem) -> some View {
-        let inRoom = store.cozyItem(on: i.spot)?.id == i.id
-        let status = inRoom ? "In the room" : store.owns(i) ? (i.price == 0 ? "Free" : "Owned") : "\(i.price) treats"
+        let inRoom = store.cozyItem(on: i.spot, for: cat.id)?.id == i.id
+        let status = inRoom ? "In use" : store.owns(i) ? (i.price == 0 ? "Free" : "Owned") : "\(i.price) treats"
         return tile(title: i.name, status: status, statusColor: inRoom ? Palette.red : Palette.muted,
                     selected: previewItems[i.spot]?.id == i.id) {
             Image(i.art).resizable().scaledToFit().frame(width: 72, height: 58)
@@ -1212,8 +1268,8 @@ struct CozyCornerView: View {
     }
 
     private func noneTile(_ spot: CozySpot) -> some View {
-        let empty = store.cozyItem(on: spot) == nil
-        return tile(title: "Nothing", status: empty ? "In the room" : "", statusColor: Palette.red,
+        let empty = store.cozyItem(on: spot, for: cat.id) == nil
+        return tile(title: "Nothing", status: empty ? "In use" : "", statusColor: Palette.red,
                     selected: previewItems[spot] == nil) {
             Image(systemName: "nosign")
                 .font(.system(size: 28, weight: .semibold))
@@ -1236,35 +1292,37 @@ struct CozyCornerView: View {
         .disabled(!enabled)
     }
 
-    /// what the button says and does for what is being looked at in this tab
+    /// what the button says and does for what is being looked at in this tab. Every choice is for this cat only,
+    /// and changes only what it says: a room doesn't bring things, a thing doesn't bring a room.
     private func actionFor() -> (String, Bool, () -> Void) {
+        let id = cat.id
         if tab == "rooms" {
-            let r = previewRoom
+            guard let r = previewRoom else {
+                if store.room(for: id) == nil { return ("\(cat.name) has no room", false, {}) }
+                return ("No room for \(cat.name)", true, { store.useRoom("none", for: id) })
+            }
             if !store.owns(r) {
                 let short = max(0, r.price - store.treats)
                 if short > 0 { return ("Get \(r.name) · \(short) more treats needed", true, onTreats) }
-                return ("Get \(r.name) · \(r.price)", true, { if store.buyCozy(r.id, price: r.price) { store.useRoom(r.id) } })
+                return ("Get \(r.name) · \(r.price)", true, { if store.buyCozy(r.id, price: r.price) { store.useRoom(r.id, for: id) } })
             }
-            if store.activeRoom?.id == r.id { return ("\(r.name) is your room", false, {}) }
-            return ("Use \(r.name)", true, { store.useRoom(r.id) })
+            if store.room(for: id)?.id == r.id { return ("\(cat.name) has \(r.name)", false, {}) }
+            return ("Use \(r.name) for \(cat.name)", true, { store.useRoom(r.id, for: id) })
         }
         guard let spot = CozySpot(rawValue: tab) else { return ("", false, {}) }
-        let room = previewRoom
-        // putting something in the room turns the room on (the one in the preview, if it's owned)
-        let turnOn = { if store.activeRoom == nil { store.useRoom(store.owns(room) ? room.id : CozyRoom.all[0].id) } }
         guard let item = previewItems[spot] else {
-            if store.cozyItem(on: spot) == nil { return ("Nothing on the \(spot.title.lowercased()) spot", false, {}) }
-            return ("Take it out of the room", true, { store.place(nil, on: spot) })
+            if store.cozyItem(on: spot, for: id) == nil { return ("Nothing on the \(spot.title.lowercased()) spot", false, {}) }
+            return ("Take it away from \(cat.name)", true, { store.place(nil, on: spot, for: id) })
         }
         if !store.owns(item) {
             let short = max(0, item.price - store.treats)
             if short > 0 { return ("Get \(item.name) · \(short) more treats needed", true, onTreats) }
             return ("Get \(item.name) · \(item.price)", true, {
-                if store.buyCozy(item.id, price: item.price) { store.place(item, on: spot); turnOn() }
+                if store.buyCozy(item.id, price: item.price) { store.place(item, on: spot, for: id) }
             })
         }
-        if store.cozyItem(on: spot)?.id == item.id && store.activeRoom != nil { return ("\(item.name) is in the room", false, {}) }
-        return ("Put \(item.name) in the room", true, { store.place(item, on: spot); turnOn() })
+        if store.cozyItem(on: spot, for: id)?.id == item.id { return ("\(cat.name) has \(item.name)", false, {}) }
+        return ("Give \(item.name) to \(cat.name)", true, { store.place(item, on: spot, for: id) })
     }
 }
 
@@ -1400,7 +1458,7 @@ struct StoreView: View {
             return store.totalUnopened > 0
                 || schedule.shopSeries().contains { schedule.isOnSale($0) && !store.shopSeen($0) }
         case .magic: return false
-        case .corner: return store.cozyData.room == nil
+        case .corner: return !store.cozyData.anySetUp
         case .treats: return !store.dailyVisit().collected
         }
     }
@@ -1434,7 +1492,7 @@ struct StyleSheet: View {
             HStack(spacing: 12) {
                 VStack(alignment: .leading, spacing: 1) {
                     Text("Style").font(.system(size: 24, weight: .heavy)).accessibilityAddTraits(.isHeader)
-                    Text(page == "magic" ? "What flies out when you pet \(cat.name)" : "One room for all your cats")
+                    Text(page == "magic" ? "What flies out when you pet \(cat.name)" : "\(cat.name)'s own corner")
                         .font(.system(size: 13, weight: .semibold)).foregroundColor(Palette.muted)
                         .lineLimit(1).minimumScaleFactor(0.8)
                 }
@@ -1461,6 +1519,12 @@ struct StyleSheet: View {
                         .font(.system(size: 15, weight: .heavy))
                         .foregroundColor(Palette.link)
                         .frame(maxWidth: .infinity, minHeight: 44)
+                    }
+                    if page != "magic" && store.cozyData.isSetUp(cat.id) {
+                        Button("Same corner for all my cats") { store.copyCorner(from: cat.id, to: store.ownedCatIDs) }
+                            .font(.system(size: 15, weight: .heavy))
+                            .foregroundColor(Palette.link)
+                            .frame(maxWidth: .infinity, minHeight: 44)
                     }
                 }
                 .padding(.horizontal, 20)
@@ -1501,26 +1565,21 @@ struct StyleSheet: View {
             ForEach(store.ownedMagic) { m in magicTile(m.id, m.name, m) }
             moreTile(.magic)
         } else if page == "rooms" {
-            tile("No room", on: store.activeRoom == nil) { noneIcon } action: { store.useRoom("none") }
+            tile("No room", on: store.room(for: cat.id) == nil) { noneIcon } action: { store.useRoom("none", for: cat.id) }
             ForEach(CozyRoom.all.filter { store.owns($0) }) { r in
-                tile(r.name, on: store.activeRoom?.id == r.id) {
+                tile(r.name, on: store.room(for: cat.id)?.id == r.id) {
                     Image(r.art).resizable().scaledToFill()
                         .frame(width: 58, height: 58)
                         .clipShape(RoundedRectangle(cornerRadius: 12))
-                } action: { store.useRoom(r.id) }
+                } action: { store.useRoom(r.id, for: cat.id) }
             }
             moreTile(.corner)
         } else if let spot = CozySpot(rawValue: page) {
-            let shown = store.activeRoom != nil
-            tile("Nothing", on: shown && store.cozyItem(on: spot) == nil) { noneIcon } action: { store.place(nil, on: spot) }
+            tile("Nothing", on: store.cozyItem(on: spot, for: cat.id) == nil) { noneIcon } action: { store.place(nil, on: spot, for: cat.id) }
             ForEach(CozyItem.on(spot).filter { store.owns($0) }) { i in
-                tile(i.name, on: shown && store.cozyItem(on: spot)?.id == i.id) {
+                tile(i.name, on: store.cozyItem(on: spot, for: cat.id)?.id == i.id) {
                     Image(i.art).resizable().scaledToFit().frame(width: 72, height: 58)
-                } action: {
-                    store.place(i, on: spot)
-                    // things only show in a room, so the first one turns the starter room on
-                    if store.activeRoom == nil { store.useRoom(CozyRoom.all[0].id) }
-                }
+                } action: { store.place(i, on: spot, for: cat.id) }
             }
             moreTile(.corner)
         }

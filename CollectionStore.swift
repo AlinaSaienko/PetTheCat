@@ -407,11 +407,12 @@ final class CollectionStore: ObservableObject {
     // MARK: Cozy Corner
 
     var cozyData: CozyData { data.cozyData }
-    /// the room behind the cats on the pet screen (nil = plain background)
-    var activeRoom: CozyRoom? { cozyData.activeRoom }
     func owns(_ room: CozyRoom) -> Bool { cozyData.owns(room: room) }
     func owns(_ item: CozyItem) -> Bool { cozyData.owns(item: item) }
-    func cozyItem(on spot: CozySpot) -> CozyItem? { cozyData.item(on: spot) }
+    /// the room behind this cat on the pet screen (nil = plain background)
+    func room(for cat: String) -> CozyRoom? { cozyData.room(for: cat) }
+    func cozyItem(on spot: CozySpot, for cat: String) -> CozyItem? { cozyData.item(on: spot, for: cat) }
+    func cozyItems(for cat: String) -> [CozySpot: CozyItem] { cozyData.items(for: cat) }
 
     /// Buys a room or an item with treats. False when there aren't enough (or it is owned already).
     @discardableResult
@@ -425,24 +426,43 @@ final class CollectionStore: ObservableObject {
         return true
     }
 
-    /// Puts a room behind the cats ("none" turns the room off).
-    func useRoom(_ id: String) {
+    /// Puts a room behind one cat ("none" takes it away). Nothing else changes.
+    func useRoom(_ id: String, for cat: String) {
         if let r = CozyRoom.by(id), !owns(r) { return }
         var d = data
         var c = d.cozyData
-        c.room = id
-        c.roomAt = Date().timeIntervalSince1970
+        var look = c.cats[cat] ?? CozyLook()
+        look.room = id
+        look.roomAt = Date().timeIntervalSince1970
+        c.cats[cat] = look
         d.cozy = c
         update(d)
     }
 
-    /// Puts an item on its spot, or empties the spot (item nil).
-    func place(_ item: CozyItem?, on spot: CozySpot) {
+    /// Gives other cats the same corner as this one (its room and every spot).
+    func copyCorner(from cat: String, to ids: [String]) {
+        var d = data
+        var c = d.cozyData
+        let now = Date().timeIntervalSince1970
+        var look = CozyLook()
+        look.room = c.room(for: cat)?.id ?? "none"; look.roomAt = now
+        for s in CozySpot.allCases {
+            look.placed[s.rawValue] = c.item(on: s, for: cat)?.id ?? "none"; look.placedAt[s.rawValue] = now
+        }
+        for id in ids { c.cats[id] = look }
+        d.cozy = c
+        update(d)
+    }
+
+    /// Puts an item on its spot next to one cat, or empties the spot (item nil). Nothing else changes.
+    func place(_ item: CozyItem?, on spot: CozySpot, for cat: String) {
         if let item, !owns(item) { return }
         var d = data
         var c = d.cozyData
-        c.placed[spot.rawValue] = item?.id ?? "none"
-        c.placedAt[spot.rawValue] = Date().timeIntervalSince1970
+        var look = c.cats[cat] ?? CozyLook()
+        look.placed[spot.rawValue] = item?.id ?? "none"
+        look.placedAt[spot.rawValue] = Date().timeIntervalSince1970
+        c.cats[cat] = look
         d.cozy = c
         update(d)
     }
