@@ -1653,7 +1653,7 @@ struct StyleSheet: View {
                         .foregroundColor(Palette.link)
                         .frame(maxWidth: .infinity, minHeight: 44)
                     }
-                    if page != "magic" && store.cozyData.isSetUp(cat.id) {
+                    if page != "magic" && (store.room(for: cat.id) != nil || !store.cozyItems(for: cat.id).isEmpty) {
                         Button("Same corner for all my cats") { store.copyCorner(from: cat.id, to: store.ownedCatIDs) }
                             .font(.system(size: 15, weight: .heavy))
                             .foregroundColor(Palette.link)
@@ -1676,7 +1676,7 @@ struct StyleSheet: View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 6) {
                 ForEach([("magic", "Magic")] + ([("rooms", "Room")] + CozySpot.allCases.map { ($0.rawValue, $0.title) })
-                            .filter { schedule.cozyOpen($0.0) }, id: \.0) { p in
+                            .filter { schedule.cozyStarted($0.0) }, id: \.0) { p in
                     Button(p.1) { page = p.0 }
                         .font(.system(size: 14, weight: p.0 == page ? .heavy : .bold))
                         .foregroundColor(p.0 == page ? Palette.cream : Palette.ink)

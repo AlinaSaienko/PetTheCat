@@ -417,13 +417,14 @@ final class CollectionStore: ObservableObject {
     func owns(_ room: CozyRoom) -> Bool { cozyData.owns(room: room) }
     func owns(_ item: CozyItem) -> Bool { cozyData.owns(item: item) }
     /// the room behind this cat on the pet screen (nil = plain background)
-    /// Only parts of the Corner that are on sale show (SaleSchedule.cozyOpen); choices of other parts are kept.
-    func room(for cat: String) -> CozyRoom? { SaleSchedule.shared.cozyOpen("rooms") ? cozyData.room(for: cat) : nil }
+    /// Only parts of the Corner whose sale has started show (SaleSchedule.cozyStarted); choices of other parts are
+    /// kept for when they start.
+    func room(for cat: String) -> CozyRoom? { SaleSchedule.shared.cozyStarted("rooms") ? cozyData.room(for: cat) : nil }
     func cozyItem(on spot: CozySpot, for cat: String) -> CozyItem? {
-        SaleSchedule.shared.cozyOpen(spot) ? cozyData.item(on: spot, for: cat) : nil
+        SaleSchedule.shared.cozyStarted(spot) ? cozyData.item(on: spot, for: cat) : nil
     }
     func cozyItems(for cat: String) -> [CozySpot: CozyItem] {
-        cozyData.items(for: cat).filter { SaleSchedule.shared.cozyOpen($0.key) }
+        cozyData.items(for: cat).filter { SaleSchedule.shared.cozyStarted($0.key) }
     }
 
     /// Buys a room or an item with treats. False when there aren't enough (or it is owned already).

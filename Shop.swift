@@ -322,6 +322,12 @@ final class SaleSchedule: ObservableObject {
         windows?["cozy_" + part]?.isOpen(at: now) ?? false
     }
     func cozyOpen(_ spot: CozySpot) -> Bool { cozyOpen(spot.rawValue) }
+    /// Has this part's sale started at some point? Then what players have of it keeps showing on their cats, even
+    /// after its sale ends.
+    func cozyStarted(_ part: String, now: Date = Date()) -> Bool {
+        windows?["cozy_" + part]?.startsAt.map { $0 <= now } ?? false
+    }
+    func cozyStarted(_ spot: CozySpot) -> Bool { cozyStarted(spot.rawValue) }
     /// the Corner's parts on sale, in the order the store shows them
     var cozyParts: [String] { (["rooms"] + CozySpot.allCases.map(\.rawValue)).filter { cozyOpen($0) } }
 
