@@ -1707,7 +1707,7 @@ struct StyleSheet: View {
                         .clipShape(RoundedRectangle(cornerRadius: 12))
                 } action: { store.useRoom(r.id, for: cat.id) }
             }
-            moreTile(.corner)
+            if schedule.cozyOpen(page) { moreTile(.corner) }
         } else if let spot = CozySpot(rawValue: page) {
             tile("Nothing", on: store.cozyItem(on: spot, for: cat.id) == nil) { noneIcon } action: { store.place(nil, on: spot, for: cat.id) }
             ForEach(CozyItem.on(spot).filter { store.owns($0) }) { i in
@@ -1715,7 +1715,7 @@ struct StyleSheet: View {
                     Image(i.art).resizable().scaledToFit().frame(width: 72, height: 58)
                 } action: { store.place(i, on: spot, for: cat.id) }
             }
-            moreTile(.corner)
+            if schedule.cozyOpen(page) { moreTile(.corner) }
         }
     }
 
