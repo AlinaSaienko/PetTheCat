@@ -92,11 +92,6 @@ struct ContentView: View {
                onDark: colorScheme == .dark, quietJoy: magic != nil, noShadow: roomItems[.bed] != nil)
     }
 
-    private var label: String {
-        if touching, let z = zone { return irritation > 0.5 ? "Enough! 😾" : z.profile.title }
-        return intensity > 0.05 ? "" : "Pet the cat with your finger"
-    }
-
     var body: some View {
         GeometryReader { geo in
             ZStack {
@@ -284,17 +279,7 @@ struct ContentView: View {
                 styleButton
             }
 
-            Spacer()
-            Text(label)
-                .font(.system(.title3, design: .rounded))
-                .foregroundColor(room == nil ? Palette.hint : Palette.ink)
-                .multilineTextAlignment(.center)
-                // over a room picture the hint sits on a soft pill so it stays readable
-                .padding(.horizontal, room == nil || label.isEmpty ? 0 : 12)
-                .padding(.vertical, room == nil || label.isEmpty ? 0 : 6)
-                .background(Capsule().fill(Palette.card.opacity(room == nil || label.isEmpty ? 0 : 0.85)))
-                .padding(.top, 12)
-                .animation(.easeInOut(duration: 0.25), value: label)
+            // no hint line up here: it changed with every stroke and got in the way (Alina, 2026-12-26)
             Spacer()
 
             VStack(spacing: 12) {
