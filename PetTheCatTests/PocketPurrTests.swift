@@ -38,16 +38,20 @@ final class BoxRollerTests: XCTestCase {
         for id in series.designs { XCTAssertNotNil(Catalog.breed(id), id) }
         for id in Catalog.glow.designs { XCTAssertNotNil(Catalog.breed(id)?.glow, id) }
         for id in Catalog.cubs.designs { XCTAssertNotNil(Catalog.breed(id)?.glow, id) }
+        // classic cats are everyone's, never boxed, even though they are painted now
+        for b in Breed.classic { XCTAssertFalse(b.isBoxed, b.id); XCTAssertEqual(b.glow?.prefix, "paint") }
+        for b in Breed.christmas { XCTAssertTrue(b.isBoxed, b.id); XCTAssertNotNil(b.glow?.accent, b.id) }
         XCTAssertEqual(Breed.all.count, 24)
         XCTAssertEqual(Set(Breed.all.map(\.id)).count, 24, "ids must be unique")
     }
 
-    /// Glow Fluff and Wild Cubs are drawn from layers: every one must be in the app.
+    /// Every cat is drawn from layers (Glow Fluff, Wild Cubs, and since 1.4 the painted classic and Christmas cats):
+    /// every one must be in the app.
     func testEveryPaintedLayerIsInTheApp() {
         let face = ["body", "tail", "eyes", "mouth", "purr", "meow", "shush_eyes", "shush_mouth"]
-        for id in Catalog.glow.designs + Catalog.cubs.designs {
-            let look = Catalog.breed(id)!.glow!
-            for part in face + (look.halo ? ["glow"] : []) {
+        for b in Breed.all {
+            let look = b.glow!
+            for part in face + (look.halo ? ["glow"] : []) + (look.accent != nil ? ["accent", "tail_accent"] : []) {
                 let name = "\(look.prefix)_\(look.asset)_\(part)"
                 XCTAssertNotNil(UIImage(named: name, in: Bundle(for: CollectionStore.self), with: nil), name)
             }
@@ -532,5 +536,50 @@ final class CopyVariantTests: XCTestCase {
     func testBellyIsAFavouriteSpotNow() {
         XCTAssertFalse(Zone.belly.disliked)
         XCTAssertEqual(Zone.belly.profile.irr, 0)
+    }
+
+    // MARK: Cozy Corner
+
+    func testCozyStartersAndSpending() {
+        var d = CollectionData()
+        d.opened = 100   // 500 treats from boxes
+        XCTAssertNil(d.cozyData.activeRoom, "no room until one is picked")
+        XCTAssertEqual(d.cozyData.item(on: .bed)?.id, "donut")
+        XCTAssertEqual(d.cozyData.item(on: .toy)?.id, "yarn")
+        XCTAssertNil(d.cozyData.item(on: .wall))
+        let before = d.treats
+        var c = CozyData()
+        c.owned = ["cloud", "cabin"]
+        c.room = "cabin"; c.roomAt = 1
+        c.placed = ["bed": "cloud", "toy": "none"]; c.placedAt = ["bed": 1, "toy": 1]
+        d.cozy = c
+        XCTAssertEqual(d.treats, before - 90 - 150)
+        XCTAssertEqual(d.cozyData.activeRoom?.id, "cabin")
+        XCTAssertEqual(d.cozyData.item(on: .bed)?.id, "cloud")
+        XCTAssertNil(d.cozyData.item(on: .toy))
+        // an item that isn't owned never shows, even if a device says it stands there
+        c.placed["floor"] = "fountain"; c.placedAt["floor"] = 2
+        XCTAssertNil(c.item(on: .floor))
+    }
+
+    func testCozyMergeKeepsPurchasesAndNewestChoice() {
+        var a = CozyData(), b = CozyData()
+        a.owned = ["moon"]; a.room = "sunny"; a.roomAt = 10; a.placed = ["bed": "moon"]; a.placedAt = ["bed": 10]
+        b.owned = ["attic"]; b.room = "attic"; b.roomAt = 20; b.placed = ["bed": "donut"]; b.placedAt = ["bed": 5]
+        let m = a.merged(with: b)
+        XCTAssertEqual(Set(m.owned), ["moon", "attic"])
+        XCTAssertEqual(m.room, "attic")
+        XCTAssertEqual(m.placed["bed"], "moon")
+        // old saved data without Cozy Corner still loads
+        let old = try! JSONDecoder().decode(CozyData.self, from: Data("{}".utf8))
+        XCTAssertEqual(old, CozyData())
+    }
+
+    func testCozyItemsHaveArtAndSpots() {
+        XCTAssertEqual(CozyItem.all.count, 36)
+        XCTAssertEqual(Set(CozyItem.all.map(\.id)).count, 36)
+        for s in CozySpot.allCases { XCTAssertFalse(CozyItem.on(s).isEmpty, s.rawValue) }
+        for i in CozyItem.all { XCTAssertNotNil(UIImage(named: i.art, in: Bundle(for: CollectionStore.self), with: nil), i.art) }
+        for r in CozyRoom.all { XCTAssertNotNil(UIImage(named: r.art, in: Bundle(for: CollectionStore.self), with: nil), r.art) }
     }
 }

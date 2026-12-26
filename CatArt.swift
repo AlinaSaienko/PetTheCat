@@ -48,7 +48,8 @@ struct Breed {
     /// which copy of this cat (1 = the original look; 2, 3 … get their own accent colour, see CopyVariants)
     var copy = 1
     var tint: CopyTint? = nil
-    var isBoxed: Bool { outfit != nil || glow != nil }
+    /// from a box (Christmas or a paid series), not one of the classic cats everyone has
+    var isBoxed: Bool { outfit != nil || (glow != nil && glow?.prefix != "paint") }
     /// tells copies apart: "cocoa" for the first copy, "cocoa#2" for the second …
     var pickID: String { copy > 1 ? "\(id)#\(copy)" : id }
 
@@ -101,7 +102,7 @@ struct Breed {
         Breed(name: "Grey Tabby", base: Color(hex: 0xA9A49C), light: Color(hex: 0xDDD9D2), shade: Color(hex: 0x857F76),
               mark: Color(hex: 0x6B665E), line: Color(hex: 0x45413A), detail: Color(hex: 0x4E4A43),
               eye: Color(hex: 0xE9C04A), nose: Color(hex: 0xD99A98), pattern: .tabby, id: "greytabby")
-    ]
+    ].map { $0.painted() }   // drawn from painted layers since 1.4 (GlowArt.swift); the colours stay for chips and looks
 
     static let christmas: [Breed] = [
         Breed(name: "Gingerbread", base: Color(hex: 0xC98A4B), light: Color(hex: 0xEBC08E), shade: Color(hex: 0xA86A33),
@@ -128,7 +129,7 @@ struct Breed {
               mark: Color(hex: 0x121733), line: Color(hex: 0x6470B8), detail: Color(hex: 0x9AA4E0),
               eye: Color(hex: 0xFFD166), nose: Color(hex: 0xF2A7C3), pattern: .aurora,
               id: "midnight", outfit: "midnight", inner: Color(hex: 0x8A6FD0))
-    ]
+    ].map { $0.painted() }
 
     /// classic first, then the boxed series; the widget relies on this order
     static let all: [Breed] = classic + christmas + glowFluff + wildCubs
@@ -256,7 +257,12 @@ private func taper(_ a: CGPoint, _ c: CGPoint, _ e: CGPoint, _ w0: CGFloat) -> P
 /// Everything needed to draw (or hit-test) the cat for a single frame.
 /// The app builds one from its @State every frame; the widget builds fixed poses.
 struct CatArt {
-    enum Placement { case screen, widget, thumb }
+    enum Placement { case screen, widget, thumb, room }
+
+    /// Cozy Corner: the cat is smaller, so the room and its things fit around it. Size unit and floor line.
+    static func roomFrame(_ size: CGSize) -> (u: CGFloat, floorY: CGFloat) {
+        (min(size.width * 0.6, size.height * 0.33), size.height * 0.74)
+    }
 
     var breed: Breed
     var placement: Placement = .screen
@@ -286,12 +292,14 @@ struct CatArt {
         if breed.glow != nil { return glowGeo(size) }
         let w = size.width, h = size.height
         let u: CGFloat = placement == .widget ? min(w, h) * 0.78
-            : placement == .thumb ? min(w, h) * 0.74 : min(w * 0.88, h * 0.55)
+            : placement == .thumb ? min(w, h) * 0.74
+            : placement == .room ? CatArt.roomFrame(size).u : min(w * 0.88, h * 0.55)
         // thumbnails leave room on the right for the tail and above for hats
         let cx = placement == .thumb ? w / 2 - u * 0.10 : w / 2
         let sq = squish
         let breathe = 1 + 0.015 * CGFloat(sin(clock * 2 * .pi / 3.2))
-        let floorY = placement == .widget ? h * 0.92 : placement == .thumb ? h * 0.95 : h * 0.72
+        let floorY = placement == .widget ? h * 0.92 : placement == .thumb ? h * 0.95
+            : placement == .room ? CatArt.roomFrame(size).floorY : h * 0.72
         let bRX = u * 0.36 * (1 + 0.10 * sq)
         let bRY = u * 0.30 * (1 - 0.10 * sq) * breathe
         let bx = cx + lean.x * u * 0.03
@@ -473,34 +481,9 @@ struct CatArt {
         art.drawCatSized(ctx, size)
     }
 
-    private func drawCatSized(_ ctx: GraphicsContext, _ size: CGSize) {
-        if !silhouette { drawRarity(ctx, makeGeo(size), behind: true) }
-        defer { if !silhouette { drawRarity(ctx, makeGeo(size), behind: false) } }
-        if let look = breed.glow {
-            drawGlowCat(ctx, size, look)
-            if !silhouette { drawVibesAndWords(ctx, makeGeo(size)) }
-            return
-        }
-        let g = makeGeo(size)
-        let b = breed
-        let u = g.u, r = g.r, hx = g.hx, hy = g.hy
-        let it = intensity, irr = irritation
-        let points = (b.pattern == .points)
-        let limb = points ? b.mark : b.base
-        let signs: [CGFloat] = [-1, 1]
-        let lw = u * 0.013
-        let outline = StrokeStyle(lineWidth: lw, lineCap: .round, lineJoin: .round)
-        func line(_ w: CGFloat) -> StrokeStyle { StrokeStyle(lineWidth: w, lineCap: .round, lineJoin: .round) }
-
-        if silhouette {
-            let sil = GraphicsContext.Shading.color(silhouetteColor)
-            ctx.fill(poly(tailOutline(g, tailCenter(g))), with: sil)
-            ctx.fill(poly(bodyPoints(g)), with: sil)
-            for s in signs { ctx.fill(poly(earPoints(g, s, 0, 0)), with: sil) }
-            ctx.fill(poly(headPoints(g)), with: sil)
-            return
-        }
-
+    /// Frost's slow snow and Midnight Star's twinkles, behind the cat (shapes and painted cats alike)
+    func drawSeasonal(_ ctx: GraphicsContext, _ g: Geo) {
+        let b = breed, u = g.u, it = intensity
         // Frost: slow snow behind him
         if b.outfit == "frost" {
             for i in 0..<14 {
@@ -526,6 +509,39 @@ struct CatArt {
                 ctx.fill(ArtRender.sparkle(pt(g.bx + st.0 * u, g.floorY + st.1 * u), size), with: .color(Color(hex: c)))
             }
         }
+
+    }
+
+    private func drawCatSized(_ ctx: GraphicsContext, _ size: CGSize) {
+        if !silhouette { drawRarity(ctx, makeGeo(size), behind: true) }
+        defer { if !silhouette { drawRarity(ctx, makeGeo(size), behind: false) } }
+        if let look = breed.glow {
+            if !silhouette { drawSeasonal(ctx, makeGeo(size)) }
+            drawGlowCat(ctx, size, look)
+            if !silhouette { drawVibesAndWords(ctx, makeGeo(size)) }
+            return
+        }
+        let g = makeGeo(size)
+        let b = breed
+        let u = g.u, r = g.r, hx = g.hx, hy = g.hy
+        let it = intensity, irr = irritation
+        let points = (b.pattern == .points)
+        let limb = points ? b.mark : b.base
+        let signs: [CGFloat] = [-1, 1]
+        let lw = u * 0.013
+        let outline = StrokeStyle(lineWidth: lw, lineCap: .round, lineJoin: .round)
+        func line(_ w: CGFloat) -> StrokeStyle { StrokeStyle(lineWidth: w, lineCap: .round, lineJoin: .round) }
+
+        if silhouette {
+            let sil = GraphicsContext.Shading.color(silhouetteColor)
+            ctx.fill(poly(tailOutline(g, tailCenter(g))), with: sil)
+            ctx.fill(poly(bodyPoints(g)), with: sil)
+            for s in signs { ctx.fill(poly(earPoints(g, s, 0, 0)), with: sil) }
+            ctx.fill(poly(headPoints(g)), with: sil)
+            return
+        }
+
+        drawSeasonal(ctx, g)
 
         // Ground shadow
         ctx.drawLayer { l in

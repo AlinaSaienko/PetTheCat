@@ -404,6 +404,49 @@ final class CollectionStore: ObservableObject {
         update(d)
     }
 
+    // MARK: Cozy Corner
+
+    var cozyData: CozyData { data.cozyData }
+    /// the room behind the cats on the pet screen (nil = plain background)
+    var activeRoom: CozyRoom? { cozyData.activeRoom }
+    func owns(_ room: CozyRoom) -> Bool { cozyData.owns(room: room) }
+    func owns(_ item: CozyItem) -> Bool { cozyData.owns(item: item) }
+    func cozyItem(on spot: CozySpot) -> CozyItem? { cozyData.item(on: spot) }
+
+    /// Buys a room or an item with treats. False when there aren't enough (or it is owned already).
+    @discardableResult
+    func buyCozy(_ id: String, price: Int) -> Bool {
+        guard price > 0, !cozyData.owned.contains(id), treats >= price else { return false }
+        var d = data
+        var c = d.cozyData
+        c.owned = Array(Set(c.owned + [id])).sorted()
+        d.cozy = c
+        update(d)
+        return true
+    }
+
+    /// Puts a room behind the cats ("none" turns the room off).
+    func useRoom(_ id: String) {
+        if let r = CozyRoom.by(id), !owns(r) { return }
+        var d = data
+        var c = d.cozyData
+        c.room = id
+        c.roomAt = Date().timeIntervalSince1970
+        d.cozy = c
+        update(d)
+    }
+
+    /// Puts an item on its spot, or empties the spot (item nil).
+    func place(_ item: CozyItem?, on spot: CozySpot) {
+        if let item, !owns(item) { return }
+        var d = data
+        var c = d.cozyData
+        c.placed[spot.rawValue] = item?.id ?? "none"
+        c.placedAt[spot.rawValue] = Date().timeIntervalSince1970
+        d.cozy = c
+        update(d)
+    }
+
     var petTreatsToday: Int { magicData.earned["pet:" + schedule.dayKey(Date())] ?? 0 }
 
     /// A bought treat pack, added once however often StoreKit reports it.
@@ -535,6 +578,7 @@ final class CollectionStore: ObservableObject {
         }
         if d.playerID == nil { d.playerID = remote.playerID }
         if let r = remote.magic { d.magic = d.magicData.merged(with: r) }
+        if let r = remote.cozy { d.cozy = d.cozyData.merged(with: r) }
         update(d)
     }
 }

@@ -233,6 +233,8 @@ struct CollectionData: Codable, Equatable {
     var bonusOpened: [String: Int]?
     /// Pet Magic and treats (1.3). Optional so older saved data still loads; merged key by key (see MagicData).
     var magic: MagicData?
+    /// Cozy Corner: rooms and items bought with treats, the room in use and what stands where (1.4). Merged like MagicData.
+    var cozy: CozyData?
 
     /// which copy's look a cat shows right now (1 = the original)
     func currentCopy(_ id: String) -> Int {
@@ -478,7 +480,7 @@ extension CollectionData {
     var treats: Int {
         let found = Catalog.boxed.flatMap(\.designs).filter { (owned[$0] ?? 0) > 0 }.count
         let earned = magicData.earned.values.reduce(0, +)
-        let spent = magicData.owned.compactMap(Magic.by).reduce(0) { $0 + $1.price }
+        let spent = magicData.owned.compactMap(Magic.by).reduce(0) { $0 + $1.price } + cozyData.spent
         return max(0, opened * Treats.perBox + found * Treats.perNewCat + earned - spent)
     }
 
@@ -505,4 +507,158 @@ extension CollectionData {
         let before = shift(today, -1).map(run(from:)) ?? 0
         return (before % 7 + 1, false)
     }
+}
+
+
+// MARK: - Cozy Corner: a room behind the cats, with a bed, a toy and decor, bought with treats
+
+/// Where an item stands in the room. One item per spot.
+enum CozySpot: String, CaseIterable, Codable {
+    case bed, climb, toy, wall, floor
+    var title: String {
+        switch self { case .bed: return "Bed"; case .climb: return "Climb"; case .toy: return "Toy"; case .wall: return "Wall"; case .floor: return "Floor" }
+    }
+}
+
+/// A room picture that fills the pet screen behind the cat. Every cat uses the same room.
+struct CozyRoom: Identifiable, Equatable {
+    let id: String
+    let name: String
+    /// shown under the name ("Starter", "Glow Fluff" …)
+    let theme: String
+    /// in treats; 0 = everyone has it
+    let price: Int
+    /// a series' room shows only once that series' boxes are on sale (nil = always), like series magic
+    var series: String? = nil
+    /// image name in Assets.xcassets
+    var art: String { "room_\(id)" }
+    /// the room is dark (Starry Attic): light text over it
+    var dark = false
+
+    // Prices are placeholders until Alina sets them.
+    static let all: [CozyRoom] = [
+        CozyRoom(id: "sunny", name: "Sunny Window", theme: "Starter", price: 0),
+        CozyRoom(id: "attic", name: "Starry Attic", theme: "Glow Fluff", price: 200, series: "glow", dark: true),
+        CozyRoom(id: "jungle", name: "Jungle Den", theme: "Wild Cubs", price: 200, series: "cubs"),
+        CozyRoom(id: "nursery", name: "Candy Nursery", theme: "Onesie Club", price: 200, series: "onesie"),
+        CozyRoom(id: "cabin", name: "Snowy Cabin", theme: "Winter", price: 150),
+        CozyRoom(id: "balcony", name: "Blossom Balcony", theme: "Spring", price: 150),
+    ]
+    static func by(_ id: String) -> CozyRoom? { all.first { $0.id == id } }
+}
+
+/// A bed, toy or piece of decor. Bought once, it can stand in any room.
+struct CozyItem: Identifiable, Equatable {
+    let id: String
+    let name: String
+    let spot: CozySpot
+    /// in treats; 0 = everyone has it
+    let price: Int
+    /// image name in Assets.xcassets ("cozy_donut")
+    var art: String { "cozy_\(id)" }
+    /// width ÷ height of the picture, so it can be laid out before it loads
+    let aspect: CGFloat
+
+    // Prices are placeholders until Alina sets them.
+    static let all: [CozyItem] = [
+        CozyItem(id: "donut", name: "Donut bed", spot: .bed, price: 0, aspect: 1.31),
+        CozyItem(id: "basket", name: "Wicker basket", spot: .bed, price: 60, aspect: 1.41),
+        CozyItem(id: "cloud", name: "Cloud bed", spot: .bed, price: 90, aspect: 1.39),
+        CozyItem(id: "box", name: "Heart box", spot: .bed, price: 30, aspect: 1.38),
+        CozyItem(id: "moon", name: "Moon bed", spot: .bed, price: 150, aspect: 1.00),
+        CozyItem(id: "strawberry", name: "Strawberry cave", spot: .bed, price: 120, aspect: 1.00),
+        CozyItem(id: "teacup", name: "Teacup bed", spot: .bed, price: 100, aspect: 1.39),
+        CozyItem(id: "sofa", name: "Kitty sofa", spot: .bed, price: 150, aspect: 1.37),
+        CozyItem(id: "heatpad", name: "Warm pad", spot: .bed, price: 60, aspect: 1.64),
+        CozyItem(id: "tree", name: "Cat tree", spot: .climb, price: 150, aspect: 0.77),
+        CozyItem(id: "hammock", name: "Window hammock", spot: .climb, price: 120, aspect: 1.14),
+        CozyItem(id: "tunnel", name: "Rainbow tunnel", spot: .climb, price: 80, aspect: 1.45),
+        CozyItem(id: "post", name: "Scratch post", spot: .climb, price: 60, aspect: 0.74),
+        CozyItem(id: "yarn", name: "Yarn ball", spot: .toy, price: 0, aspect: 1.07),
+        CozyItem(id: "mouse", name: "Toy mouse", spot: .toy, price: 40, aspect: 1.54),
+        CozyItem(id: "feather", name: "Feather wand", spot: .toy, price: 60, aspect: 1.08),
+        CozyItem(id: "jingle", name: "Jingle ball", spot: .toy, price: 40, aspect: 1.01),
+        CozyItem(id: "fish", name: "Fish plush", spot: .toy, price: 50, aspect: 1.53),
+        CozyItem(id: "butterfly", name: "Butterfly wand", spot: .toy, price: 60, aspect: 1.14),
+        CozyItem(id: "carrot", name: "Catnip carrot", spot: .toy, price: 50, aspect: 1.07),
+        CozyItem(id: "crinkle", name: "Crinkle ball", spot: .toy, price: 30, aspect: 1.06),
+        CozyItem(id: "track", name: "Ball tower", spot: .toy, price: 90, aspect: 1.27),
+        CozyItem(id: "robot", name: "Wind-up mouse", spot: .toy, price: 80, aspect: 1.22),
+        CozyItem(id: "springs", name: "Springs", spot: .toy, price: 30, aspect: 1.12),
+        CozyItem(id: "bag", name: "Paper bag", spot: .toy, price: 30, aspect: 1.27),
+        CozyItem(id: "frame", name: "Paw picture", spot: .wall, price: 40, aspect: 0.79),
+        CozyItem(id: "clock", name: "Kitty clock", spot: .wall, price: 60, aspect: 0.96),
+        CozyItem(id: "bunting", name: "Bunting", spot: .wall, price: 40, aspect: 2.29),
+        CozyItem(id: "lights", name: "Fairy lights", spot: .wall, price: 60, aspect: 2.11),
+        CozyItem(id: "shelf", name: "Bookshelf", spot: .floor, price: 80, aspect: 0.94),
+        CozyItem(id: "lamp", name: "Mushroom lamp", spot: .floor, price: 60, aspect: 0.90),
+        CozyItem(id: "plant", name: "Monstera", spot: .floor, price: 50, aspect: 0.98),
+        CozyItem(id: "bowl", name: "Fish bowl", spot: .floor, price: 30, aspect: 1.51),
+        CozyItem(id: "fountain", name: "Fountain", spot: .floor, price: 70, aspect: 1.03),
+        CozyItem(id: "fishrug", name: "Fish rug", spot: .floor, price: 60, aspect: 1.39),
+        CozyItem(id: "starcushion", name: "Star cushion", spot: .floor, price: 50, aspect: 1.18),
+    ]
+    static func by(_ id: String) -> CozyItem? { all.first { $0.id == id } }
+    static func on(_ spot: CozySpot) -> [CozyItem] { all.filter { $0.spot == spot } }
+}
+
+/// Cozy Corner, saved with the collection. Bought things only grow; the room and each spot carry
+/// a time stamp, so the newer choice wins between devices (see merged(with:)).
+struct CozyData: Codable, Equatable {
+    /// rooms and items bought (ids; rooms and items never share an id)
+    var owned: [String] = []
+    /// the room in use: nil = never picked (no room yet), "none" = turned off
+    var room: String?
+    var roomAt: Double = 0
+    /// spot → item standing there ("none" = empty on purpose). A spot missing here shows its free starter.
+    var placed: [String: String] = [:]
+    var placedAt: [String: Double] = [:]
+
+    init() {}
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        owned = try c.decodeIfPresent([String].self, forKey: .owned) ?? []
+        room = try c.decodeIfPresent(String.self, forKey: .room)
+        roomAt = try c.decodeIfPresent(Double.self, forKey: .roomAt) ?? 0
+        placed = try c.decodeIfPresent([String: String].self, forKey: .placed) ?? [:]
+        placedAt = try c.decodeIfPresent([String: Double].self, forKey: .placedAt) ?? [:]
+    }
+
+    func merged(with r: CozyData) -> CozyData {
+        var d = self
+        d.owned = Array(Set(d.owned).union(r.owned)).sorted()
+        if r.roomAt > d.roomAt { d.room = r.room; d.roomAt = r.roomAt }
+        for (k, v) in r.placed where (r.placedAt[k] ?? 0) > (d.placedAt[k] ?? 0) {
+            d.placed[k] = v
+            d.placedAt[k] = r.placedAt[k]
+        }
+        return d
+    }
+
+    /// treats spent on rooms and items
+    var spent: Int {
+        owned.reduce(0) { $0 + (CozyRoom.by($1)?.price ?? CozyItem.by($1)?.price ?? 0) }
+    }
+
+    func owns(room: CozyRoom) -> Bool { room.price == 0 || owned.contains(room.id) }
+    func owns(item: CozyItem) -> Bool { item.price == 0 || owned.contains(item.id) }
+
+    /// the room behind the cats, nil = plain background
+    var activeRoom: CozyRoom? {
+        guard let id = room, let r = CozyRoom.by(id), owns(room: r) else { return nil }
+        return r
+    }
+
+    /// what stands on a spot: the player's pick, else the free starter (the donut bed, the yarn ball)
+    func item(on spot: CozySpot) -> CozyItem? {
+        switch placed[spot.rawValue] {
+        case "none"?: return nil
+        case let id?: if let i = CozyItem.by(id), i.spot == spot, owns(item: i) { return i }; return nil
+        case nil: return CozyItem.on(spot).first { $0.price == 0 }
+        }
+    }
+}
+
+extension CollectionData {
+    var cozyData: CozyData { cozy ?? CozyData() }
 }

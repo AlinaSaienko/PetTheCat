@@ -49,6 +49,10 @@ struct ContentView: View {
     /// seconds of purring since the last treat (a treat per purring minute)
     @State private var purrSeconds: Double = 0
     @State private var showMagic = false
+    /// Cozy Corner screen (rooms and things in them)
+    @State private var showCozy = false
+    /// when the toy was last tapped (clock time); it hops for 0.6 s
+    @State private var toyTapped: Double?
     @State private var showMagicShop = false
     /// the shop opens on the Treats page (from the daily visit dot)
     @State private var magicShopTreats = false
@@ -76,10 +80,18 @@ struct ContentView: View {
     private var breed: Breed { store.selectedBreed }
     /// what flies out of this cat while petted (Pet Magic, or a Glow Fluff cat's own sparkles)
     private var magic: Magic? { store.activeMagic(for: breed) }
+    /// Cozy Corner: the room behind the cat (nil = the plain background) and what stands in it
+    private var room: CozyRoom? { store.activeRoom }
+    private var roomItems: [CozySpot: CozyItem] {
+        var d: [CozySpot: CozyItem] = [:]
+        for s in CozySpot.allCases { d[s] = store.cozyItem(on: s) }
+        return d
+    }
+    private var toyHop: CGFloat { toyTapped.map { CGFloat(min(1, max(0, (clock - $0) / 0.6))) } ?? 0 }
 
     /// the cat as it looks right now (drawing + hit-testing live in CatArt.swift)
     private var art: CatArt {
-        CatArt(breed: breed, intensity: intensity, irritation: irritation, squish: squish, lean: lean,
+        CatArt(breed: breed, placement: room == nil ? .screen : .room, intensity: intensity, irritation: irritation, squish: squish, lean: lean,
                touching: touching, zone: zone, phase: phase, tailPhase: tailPhase, clock: clock, meow: meowTimer > 0, words: words,
                onDark: colorScheme == .dark, quietJoy: magic != nil)
     }
@@ -93,7 +105,10 @@ struct ContentView: View {
         GeometryReader { geo in
             ZStack {
                 Palette.cream.ignoresSafeArea()
-                if colorScheme == .dark {
+                if let room = room {
+                    CozyRoomPicture(room: room).ignoresSafeArea()
+                    CozyBackItems(items: roomItems, size: geo.size)
+                } else if colorScheme == .dark {
                     // a faint warm glow behind the cat, so dark cats don't disappear into the background
                     RadialGradient(colors: [Color(red: 1, green: 0.84, blue: 0.67).opacity(0.13), .clear],
                                    center: UnitPoint(x: 0.5, y: 0.5), startRadius: 0, endRadius: geo.size.width * 0.55)
@@ -143,6 +158,9 @@ struct ContentView: View {
                         if !down { releaseFinger() }
                     }
                     .accessibilityLabel("\(breed.name) cat. Drag on the cat to pet it.")
+                if room != nil, let toy = roomItems[.toy] {
+                    CozyToy(item: toy, size: geo.size, hop: toyHop) { playWithToy(toy) }
+                }
                 Canvas { ctx, _ in PetSparkle.draw(sparkles, in: ctx) }
                     .allowsHitTesting(false)
                     .accessibilityHidden(true)
@@ -253,6 +271,9 @@ struct ContentView: View {
                                  DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) { showMagicShop = true }
                              })
         }
+        .fullScreenCover(isPresented: $showCozy) {
+            CozyCornerView(store: store, cat: breed, onClose: { showCozy = false })
+        }
         .fullScreenCover(isPresented: $showMagicShop) {
             MagicShopView(store: store, cat: breed, startOnTreats: magicShopTreats, onClose: { showMagicShop = false })
         }
@@ -279,8 +300,12 @@ struct ContentView: View {
             Spacer()
             Text(label)
                 .font(.system(.title3, design: .rounded))
-                .foregroundColor(Palette.hint)
+                .foregroundColor(room == nil ? Palette.hint : Palette.ink)
                 .multilineTextAlignment(.center)
+                // over a room picture the hint sits on a soft pill so it stays readable
+                .padding(.horizontal, room == nil || label.isEmpty ? 0 : 12)
+                .padding(.vertical, room == nil || label.isEmpty ? 0 : 6)
+                .background(Capsule().fill(Palette.card.opacity(room == nil || label.isEmpty ? 0 : 0.85)))
                 .padding(.top, 12)
                 .animation(.easeInOut(duration: 0.25), value: label)
             Spacer()
@@ -289,6 +314,7 @@ struct ContentView: View {
                 giftButton
                 shopButton
                 magicButton
+                roomButton
             }
         }
         .padding(.horizontal, 18)
@@ -344,6 +370,39 @@ struct ContentView: View {
                 }
         }
         .accessibilityLabel("Pet Magic" + (store.dailyVisit().collected ? "" : ", daily treats waiting"))
+    }
+
+    /// Cozy Corner: rooms, beds, toys and decor. A dot until a room has been picked once.
+    private var roomButton: some View {
+        Button { showCozy = true } label: {
+            Image(systemName: "house")
+                .font(.system(size: 19, weight: .semibold))
+                .foregroundColor(Palette.giftIcon)
+                .frame(width: 48, height: 48)
+                .background(Circle().fill(Palette.chip))
+                .overlay(alignment: .topTrailing) {
+                    if store.cozyData.room == nil {
+                        Circle()
+                            .fill(Palette.red)
+                            .frame(width: 12, height: 12)
+                            .overlay(Circle().stroke(Palette.cream, lineWidth: 2))
+                            .offset(x: 1, y: -1)
+                    }
+                }
+        }
+        .accessibilityLabel("Cozy Corner" + (room.map { ", \($0.name)" } ?? ""))
+    }
+
+    /// Tap the toy: it hops and the cat pounces at it with a happy mrrp.
+    private func playWithToy(_ toy: CozyItem) {
+        toyTapped = clock
+        guard !touching else { return }
+        lean = CGPoint(x: -0.9, y: 0.2)
+        squish = 0.8
+        if toy.id == "jingle" { purr.play(.jingle) }
+        purr.say(.mrrow, cat: breed.id)
+        meowTimer = 0.55
+        addWord(["Pounce!", "Mrrp!", "Got it!", "Again!"].randomElement()!, angry: false)
     }
 
     /// Box shop (Glow Fluff). A sparkle dot until it has been opened once.
@@ -532,7 +591,7 @@ struct ContentView: View {
     /// a pop-up, panel or screen is over the cat
     private var covered: Bool {
         showPopup || opening || showCollection || showShop || showOdds || themeOpen || introSeries != nil
-            || showMagic || showMagicShop
+            || showMagic || showMagicShop || showCozy
     }
 
     /// Stops every sound at once (purr, bells, meows) and lets the cat settle, e.g. when another cat

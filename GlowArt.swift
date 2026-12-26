@@ -1,13 +1,14 @@
 import SwiftUI
 import UIKit
 
-// Pre-rendered cats: Glow Fluff and Wild Cubs (shared by the app and the widget).
+// Pre-rendered cats: Glow Fluff, Wild Cubs and the painted classic and Christmas cats (shared by the app and the widget).
 //
 // Their soft, painted fur can't be drawn live with Canvas, so it is rendered ahead of time
 // in layers: <prefix>_<id>_tail, <prefix>_<id>_body (paws, nose, whiskers, and fur where the eyes and mouth are)
 // and the face parts: _eyes, _mouth, _purr (closed eyes), _meow (open mouth), _shush_eyes and _shush_mouth.
 // Glow Fluff also has a soft halo, glow_<id>_glow.
 //   Glow Fluff: tools/glow/render.html → glow_<id>_…   Wild Cubs: Figma AI art cut into layers → cubs_<id>_…
+//   Classic + Christmas (1.4): Figma AI art cut into layers by tools/paint/paint.py → paint_<id>_…
 // Each layer covers the design area x −60…260, y −30…290 (room for the blur, so no edge shows); the cat sits on the floor at
 // y ≈ 242, centred on x = 100. Here we place, squish, blink and sway those layers.
 
@@ -38,6 +39,11 @@ struct GlowLook {
     var ears: [CGPoint] = [CGPoint(x: 46, y: 34), CGPoint(x: 154, y: 34)]
     /// Glow Fluff: colours of the sparkles that fly out from under the finger while petting (none = no sparkles)
     var petSparkles: [UInt32] = []
+    /// Painted Christmas cats: where the outfit parts that take a later copy's colour are (design units).
+    /// They are in the <prefix>_<id>_accent and _tail_accent layers, grey, and get tinted here.
+    var accent: CGRect? = nil
+    /// nose centre, design units (Reindeer's nose glows)
+    var nose: CGPoint? = nil
 
     /// average eye height (the head zones are worked out from it)
     var eyeY: CGFloat { eyes.map(\.y).reduce(0, +) / CGFloat(max(1, eyes.count)) }
@@ -140,6 +146,83 @@ extension Breed {
     }
 }
 
+// MARK: - Classic and Christmas cats, painted (1.4)
+
+/// Where things are on a painted cat's layers (design units), measured when the art was cut (tools/paint/paint.py).
+struct Painted {
+    let eyes: [(CGFloat, CGFloat)]
+    let half: CGFloat
+    let hinge: (CGFloat, CGFloat)
+    let tail: [(CGFloat, CGFloat)]
+    let ears: [(CGFloat, CGFloat)]
+    let nose: (CGFloat, CGFloat)
+    var accent: (CGFloat, CGFloat, CGFloat, CGFloat)? = nil
+
+    static let all: [String: Painted] = [
+        "blue": Painted(eyes: [(72.2, 96.2), (128.0, 102.1)], half: 14.5, hinge: (165.6, 213.5),
+                       tail: [(189.3, 125.2), (186.7, 144.2), (179.7, 163.2), (181.6, 182.2), (179.6, 201.2), (174.0, 220.2)],
+                       ears: [(53.2, 29.2), (169.5, 48.5)], nose: (97.2, 109.2)),
+        "siamese": Painted(eyes: [(73.9, 110.4), (126.1, 103.3)], half: 14.7, hinge: (154.6, 205.7),
+                       tail: [(184.4, 129.4), (180.9, 148.4), (174.9, 167.4), (172.6, 186.4), (169.1, 205.4), (159.6, 224.4)],
+                       ears: [(32.0, 49.5), (141.2, 28.5)], nose: (100.0, 115.2)),
+        "ginger": Painted(eyes: [(71.3, 105.0), (129.0, 105.0)], half: 15.2, hinge: (167.7, 239.6),
+                       tail: [(191.8, 124.0), (184.1, 143.0), (185.1, 162.0), (183.6, 181.0), (180.0, 200.0), (172.9, 219.0)],
+                       ears: [(41.5, 39.2), (153.0, 34.0)], nose: (101.2, 115.6)),
+        "black": Painted(eyes: [(70.3, 102.4), (129.7, 111.8)], half: 15.1, hinge: (160.2, 239.6),
+                       tail: [(190.6, 130.9), (186.2, 149.9), (180.4, 168.9), (180.3, 187.8), (176.1, 206.8), (163.6, 225.8)],
+                       ears: [(53.5, 28.0), (176.8, 45.5)], nose: (97.6, 117.1)),
+        "white": Painted(eyes: [(73.9, 121.8), (126.1, 114.7)], half: 13.1, hinge: (156.0, 239.6),
+                       tail: [(181.5, 140.8), (179.4, 159.8), (172.9, 178.8), (172.1, 197.8), (168.5, 216.8)],
+                       ears: [(32.8, 61.0), (147.8, 45.5)], nose: (99.5, 127.0)),
+        "greytabby": Painted(eyes: [(73.6, 102.8), (126.4, 108.8)], half: 13.4, hinge: (156.3, 239.6),
+                       tail: [(183.8, 130.9), (182.2, 149.9), (174.0, 168.9), (173.4, 187.8), (170.9, 206.8), (161.5, 225.8)],
+                       ears: [(55.0, 36.8), (165.2, 52.2)], nose: (98.3, 118.3)),
+        "gingerbread": Painted(eyes: [(70.1, 103.8), (129.9, 114.5)], half: 14.5, hinge: (157.5, 239.6),
+                       tail: [(182.3, 138.9), (181.9, 157.9), (173.3, 176.9), (171.8, 195.9), (167.8, 214.9)],
+                       ears: [(52.8, 31.2), (169.0, 52.0)], nose: (97.9, 119.2),
+                       accent: (86.8, 164.8, 100.2, 194.8)),
+        "reindeer": Painted(eyes: [(71.0, 113.0), (129.2, 109.5)], half: 14.2, hinge: (160.5, 239.6),
+                       tail: [(180.8, 136.3), (177.2, 155.3), (171.5, 174.3), (172.1, 193.3), (168.8, 212.3)],
+                       ears: [(47.0, 51.2), (153.2, 51.2)], nose: (100.7, 119.4),
+                       accent: (70.8, 151.5, 131.8, 164.0)),
+        "elf": Painted(eyes: [(75.8, 120.6), (124.5, 127.8)], half: 13.1, hinge: (153.1, 239.6),
+                       tail: [(178.5, 146.8), (170.3, 165.8), (169.1, 184.8), (169.2, 203.8), (164.6, 222.8)],
+                       ears: [(51.8, 64.2), (148.5, 64.2)], nose: (97.6, 132.0),
+                       accent: (80.0, 12.2, 164.8, 78.0)),
+        "frost": Painted(eyes: [(72.7, 118.0), (127.3, 112.1)], half: 13.8, hinge: (158.3, 239.6),
+                       tail: [(188.0, 137.0), (181.9, 156.0), (176.8, 175.0), (176.8, 194.0), (171.8, 213.0), (162.5, 232.0)],
+                       ears: [(48.7, 55.0), (151.3, 55.0)], nose: (102.4, 124.4),
+                       accent: (28.0, 145.2, 139.0, 220.5)),
+        "cocoa": Painted(eyes: [(72.2, 98.6), (128.0, 104.5)], half: 14.7, hinge: (162.2, 215.9),
+                       tail: [(185.3, 127.5), (183.7, 146.5), (174.8, 165.5), (177.0, 184.5), (174.5, 203.5), (166.1, 222.5)],
+                       ears: [(54.5, 34.8), (166.2, 48.0)], nose: (98.3, 112.8),
+                       accent: (49.8, 146.8, 157.8, 215.2)),
+        "midnight": Painted(eyes: [(69.8, 121.1), (130.4, 119.9)], half: 14.7, hinge: (154.5, 239.6),
+                       tail: [(193.7, 145.1), (179.1, 164.1), (179.8, 183.1), (178.1, 202.1), (172.0, 221.1)],
+                       ears: [(33.5, 44.8), (163.0, 41.2)], nose: (100.7, 130.1),
+                       accent: (26.2, 27.5, 220.0, 233.8))
+    ]
+}
+
+extension Breed {
+    /// The same cat, drawn from its painted layers (paint_<id>_…) instead of shapes. Name, colours and id stay,
+    /// so the collection, copies and the widget don't change.
+    func painted() -> Breed {
+        guard let m = Painted.all[id] else { return self }
+        func pts(_ list: [(CGFloat, CGFloat)]) -> [CGPoint] { list.map { CGPoint(x: $0.0, y: $0.1) } }
+        var b = self
+        b.glow = GlowLook(asset: id, lid: line, chip: [light, base, shade], prefix: "paint", halo: false,
+                          tailBase: CGPoint(x: m.hinge.0, y: m.hinge.1),
+                          // painted tails show a seam if they swing far
+                          tailSwing: 0.55,
+                          eyes: pts(m.eyes), eyeHalf: m.half,
+                          tail: pts(m.tail), ears: pts(m.ears),
+                          accent: m.accent.map { CGRect(x: $0.0, y: $0.1, width: $0.2 - $0.0, height: $0.3 - $0.1) },
+                          nose: CGPoint(x: m.nose.0, y: m.nose.1))
+        return b
+    }
+}
+
 extension CatArt {
     /// design units → points
     static func glowScale(_ g: Geo) -> CGFloat { g.u / 220 }
@@ -148,11 +231,13 @@ extension CatArt {
     func glowGeo(_ size: CGSize) -> Geo {
         let w = size.width, h = size.height
         let u: CGFloat = placement == .widget ? min(w, h) * 0.78
-            : placement == .thumb ? min(w, h) * 0.80 : min(w * 0.88, h * 0.55)
+            : placement == .thumb ? min(w, h) * 0.80
+            : placement == .room ? CatArt.roomFrame(size).u : min(w * 0.88, h * 0.55)
         let k = u / 220
         // the cat spans x 8…212 in design units, so centre that
         let cx = w / 2 - 10 * k
-        let floorY = placement == .widget ? h * 0.92 : placement == .thumb ? h * 0.93 : h * 0.72
+        let floorY = placement == .widget ? h * 0.92 : placement == .thumb ? h * 0.93
+            : placement == .room ? CatArt.roomFrame(size).floorY : h * 0.72
         let bx = cx + lean.x * u * 0.02
         let r = 78 * k
         let hy = floorY + ((breed.glow?.eyeY ?? 98) - 242) * k + squish * u * 0.025
@@ -198,6 +283,25 @@ extension CatArt {
         let frame = CGRect(origin: sp(-60, -30), size: CGSize(width: 320 * k, height: 320 * k))
         func layer(_ part: String) -> GraphicsContext.ResolvedImage {
             ctx.resolve(Image("\(look.prefix)_\(look.asset)_\(part)"))
+        }
+        // A later copy of a painted Christmas cat: its outfit parts (grey in the accent layers) take the copy's
+        // colour, or its gradient from top to bottom of those parts (Uncommon and up; Midnight Star's aurora).
+        func tintAccent(_ into: GraphicsContext, _ part: String) {
+            guard let box = look.accent, let t = breed.tint, t.hue == nil else { return }
+            let colors = breed.outfit == "midnight" ? breed.auroraColors : t.gradient.map { Color(hex: $0) }
+            let top = sp(0, box.minY).y, bottom = sp(0, box.maxY).y
+            into.drawLayer { a in
+                a.draw(layer(part), in: frame)
+                a.blendMode = .multiply
+                if colors.count > 1 {
+                    a.fill(Path(frame), with: .linearGradient(Gradient(colors: colors), startPoint: CGPoint(x: frame.midX, y: top),
+                                                              endPoint: CGPoint(x: frame.midX, y: bottom)))
+                } else {
+                    a.fill(Path(frame), with: .color(colors.first ?? .white))
+                }
+                a.blendMode = .destinationIn
+                a.draw(layer(part), in: frame)
+            }
         }
 
         // twinkles behind the cat (Stardust), brighter while petted
@@ -251,8 +355,19 @@ extension CatArt {
             }
             if look.halo { l.draw(layer("glow"), in: frame) }
             l.draw(layer("tail"), in: frame)
+            tintAccent(l, "tail_accent")
         }
         c.draw(layer("body"), in: frame)
+        tintAccent(c, "accent")
+        // Reindeer: the nose glows, more while he purrs
+        if breed.outfit == "reindeer", let n = look.nose {
+            let glow = 0.35 + 0.65 * Double(intensity)
+            c.drawLayer { l in
+                l.addFilter(.blur(radius: 5 * k))
+                l.fill(Path(ellipseIn: CGRect(x: sp(n.x - 11, 0).x, y: sp(0, n.y - 11).y, width: 22 * k, height: 22 * k)),
+                       with: .color(Color(hex: 0xFF6B5E).opacity(0.45 * glow)))
+            }
+        }
 
         // the face is drawn on top of the body in layers:
         //   normal = eyes + mouth · purring = purr (closed ^ ^ eyes) + mouth
