@@ -963,11 +963,6 @@ enum CozyLayout {
         case .climb:
             // at the left edge, a little farther back than the cat, standing on the room's floor (the low tunnel
             // is wider, so it isn't tiny)
-            if item.id == "hammock" {
-                // it hangs on a window, so it goes up at the left beside the cat's ears, big enough to see well
-                fit(w * 0.44, h * 0.16)
-                return CGRect(x: 0.01 * w, y: catTop + 0.03 * h - fh, width: fw, height: fh)
-            }
             fit(w * (item.aspect > 1.3 ? 0.40 : 0.32), h * 0.34)
             return CGRect(x: 0.01 * w, y: floorY - 0.12 * u - fh, width: fw, height: fh)
         case .floor:
@@ -985,12 +980,12 @@ enum CozyLayout {
 
     static let bigToys: Set<String> = ["bag", "track"]
 
-    /// things that stand on the floor get a soft shadow under them (not wall things, the window hammock or beds,
+    /// things that stand on the floor get a soft shadow under them (not wall things or beds,
     /// whose pictures have their own)
     static func standsOnFloor(_ item: CozyItem) -> Bool {
         switch item.spot {
         case .floor, .toy: return true
-        case .climb: return item.id != "hammock"
+        case .climb: return true
         case .wall, .bed: return false
         }
     }

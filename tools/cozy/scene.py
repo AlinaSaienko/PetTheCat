@@ -40,8 +40,6 @@ def frame(iid,W,H,bed=None):
         return fw,fh
     if spot=='wall':
         top=H*0.135; bottom=min(H*0.29,catTop-0.012*H); fw,fh=fit(W*0.60,bottom-top); return (mid-fw/2,top,fw,fh)
-    if spot=='climb' and iid=='hammock':
-        fw,fh=fit(W*0.44,H*0.16); return (0.01*W, catTop+0.03*H-fh, fw, fh)
     if spot=='climb':
         fw,fh=fit(W*(0.40 if asp>1.3 else 0.32),H*0.34); return (0.01*W, fl-0.12*u-fh, fw, fh)
     if spot=='floor':

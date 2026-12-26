@@ -566,12 +566,11 @@ struct CozyItem: Identifiable, Equatable {
         CozyItem(id: "cloud", name: "Cloud bed", spot: .bed, price: 90, aspect: 1.39),
         CozyItem(id: "box", name: "Heart box", spot: .bed, price: 30, aspect: 1.38),
         // the Moon bed (cozy_moon) is out for now: the cat looked odd sitting in it (Alina, 2026-12-26)
-        // the Strawberry cave and the Bookshelf are out for now (Alina, 2026-12-26)
+        // the Strawberry cave, the Bookshelf and the Window hammock are out for now (Alina, 2026-12-26)
         CozyItem(id: "teacup", name: "Teacup bed", spot: .bed, price: 100, aspect: 1.39),
         CozyItem(id: "sofa", name: "Kitty sofa", spot: .bed, price: 150, aspect: 1.37),
         CozyItem(id: "heatpad", name: "Warm pad", spot: .bed, price: 60, aspect: 1.64),
         CozyItem(id: "tree", name: "Cat tree", spot: .climb, price: 150, aspect: 0.77),
-        CozyItem(id: "hammock", name: "Window hammock", spot: .climb, price: 120, aspect: 1.14),
         CozyItem(id: "tunnel", name: "Rainbow tunnel", spot: .climb, price: 80, aspect: 1.45),
         CozyItem(id: "post", name: "Scratch post", spot: .climb, price: 60, aspect: 0.74),
         CozyItem(id: "yarn", name: "Yarn ball", spot: .toy, price: 0, aspect: 1.07),
