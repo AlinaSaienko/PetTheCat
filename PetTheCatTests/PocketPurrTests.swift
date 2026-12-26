@@ -601,8 +601,8 @@ final class CopyVariantTests: XCTestCase {
     }
 
     func testCozyItemsHaveArtAndSpots() {
-        XCTAssertEqual(CozyItem.all.count, 36)
-        XCTAssertEqual(Set(CozyItem.all.map(\.id)).count, 36)
+        XCTAssertEqual(CozyItem.all.count, 35)
+        XCTAssertEqual(Set(CozyItem.all.map(\.id)).count, 35)
         for s in CozySpot.allCases { XCTAssertFalse(CozyItem.on(s).isEmpty, s.rawValue) }
         for i in CozyItem.all { XCTAssertNotNil(UIImage(named: i.art, in: Bundle(for: CollectionStore.self), with: nil), i.art) }
         for r in CozyRoom.all { XCTAssertNotNil(UIImage(named: r.art, in: Bundle(for: CollectionStore.self), with: nil), r.art) }

@@ -565,7 +565,7 @@ struct CozyItem: Identifiable, Equatable {
         CozyItem(id: "basket", name: "Wicker basket", spot: .bed, price: 60, aspect: 1.41),
         CozyItem(id: "cloud", name: "Cloud bed", spot: .bed, price: 90, aspect: 1.39),
         CozyItem(id: "box", name: "Heart box", spot: .bed, price: 30, aspect: 1.38),
-        CozyItem(id: "moon", name: "Moon bed", spot: .bed, price: 150, aspect: 1.00),
+        // the Moon bed (cozy_moon) is out for now: the cat looked odd sitting in it (Alina, 2026-12-26)
         CozyItem(id: "strawberry", name: "Strawberry cave", spot: .bed, price: 120, aspect: 1.00),
         CozyItem(id: "teacup", name: "Teacup bed", spot: .bed, price: 100, aspect: 1.39),
         CozyItem(id: "sofa", name: "Kitty sofa", spot: .bed, price: 150, aspect: 1.37),
