@@ -929,34 +929,54 @@ struct TreatsView: View {
 // MARK: - Cozy Corner: rooms and things in them
 
 /// Where each spot's item stands around the cat, in the same space the cat is drawn in (CatArt placement .room).
+/// The bed is under the cat; the other spots use the whole screen around it, each in its own place so nothing
+/// hides another: the wall thing over the cat's head, the climber at the left edge, the floor thing at the right
+/// edge, the toy in front at the bottom left.
 enum CozyLayout {
     static func frame(_ item: CozyItem, in size: CGSize) -> CGRect {
         let (u, floorY) = CatArt.roomFrame(size)
-        let w = size.width, mid = w / 2
-        // the box an item fits in: centre x, bottom y, largest width and height
-        let box: (x: CGFloat, bottom: CGFloat, w: CGFloat, h: CGFloat)
+        let w = size.width, h = size.height, mid = w / 2
         if item.spot == .bed {
             // a bed is placed so the cat sits down in it: its seat line is on the cat's floor line
             let b = bed(item)
             let fw = b.width * u, fh = fw / item.aspect
             return CGRect(x: mid - b.cx * fw, y: floorY - b.seat * fh, width: fw, height: fh)
         }
-        switch item.spot {
-        case .bed:   box = (mid, floorY + 0.13 * u, 1.3 * u, 0.78 * u)
-        case .climb: box = (max(0.30 * u, mid - 0.62 * u), floorY - 0.02 * u, 0.72 * u, 1.3 * u)
-        case .toy:   box = (max(0.22 * u, mid - 0.62 * u), floorY + 0.27 * u, 0.40 * u, 0.34 * u)
-        case .wall:  box = (mid, floorY - 1.16 * u, 1.05 * u, 0.55 * u)
-        case .floor: box = (min(w - 0.25 * u, mid + 0.64 * u), floorY + 0.20 * u, 0.50 * u, 0.62 * u)
+        // the cat's ear tips are about 0.97 u above its floor line
+        let catTop = floorY - 0.97 * u
+        // the largest width and height an item may take, and where it stands
+        var fw: CGFloat, fh: CGFloat
+        func fit(_ maxW: CGFloat, _ maxH: CGFloat) {
+            fw = maxW; fh = fw / item.aspect
+            if fh > maxH { fh = maxH; fw = fh * item.aspect }
         }
-        var fw = box.w, fh = fw / item.aspect
-        if fh > box.h { fh = box.h; fw = fh * item.aspect }
-        return CGRect(x: box.x - fw / 2, y: box.bottom - fh, width: fw, height: fh)
+        fw = 0; fh = 0
+        switch item.spot {
+        case .wall:
+            // between the top buttons and the cat's ears
+            let bottom = catTop - 0.01 * h, top = max(h * 0.13, bottom - 0.17 * h)
+            fit(w * 0.56, bottom - top)
+            return CGRect(x: mid - fw / 2, y: bottom - fh, width: fw, height: fh)
+        case .climb:
+            fit(w * 0.30, h * 0.36)
+            let x = 0.01 * w
+            // stands farther back than the bed, so the bed never hides it
+            return CGRect(x: x, y: floorY - 0.24 * u - fh, width: fw, height: fh)
+        case .floor:
+            fit(w * 0.25, h * 0.20)
+            return CGRect(x: w * 0.99 - fw, y: floorY - 0.20 * u - fh, width: fw, height: fh)
+        case .toy:
+            fit(w * 0.22, h * 0.10)
+            return CGRect(x: w * 0.04, y: floorY + 0.13 * h - fh, width: fw, height: fh)
+        case .bed:
+            return .zero
+        }
     }
 
     /// behind the cat, back to front (the toy goes in front of the cat)
     static let behind: [CozySpot] = [.wall, .climb, .floor, .bed]
 
-    /// How a cat sits in a bed, in fractions of the bed picture: `cx`, `seat` = where the cat's paws rest;
+/// How a cat sits in a bed, in fractions of the bed picture: `cx`, `seat` = where the cat's paws rest;
     /// `hole` = the hollow the cat sits in (an ellipse). Everything of the bed below the hollow's middle and
     /// outside it is the front rim, drawn again over the cat so it sits down in the bed. `width` in cat size units.
     struct Bed { var cx: CGFloat = 0.5; var seat: CGFloat; var hole: CGRect?; var width: CGFloat }
@@ -964,17 +984,17 @@ enum CozyLayout {
         CGRect(x: cx - rx, y: cy - ry, width: rx * 2, height: ry * 2)
     }
     static let beds: [String: Bed] = [
-        "donut": Bed(seat: 0.62, hole: ellipse(0.5, 0.37, 0.27, 0.19), width: 1.30),
-        "basket": Bed(seat: 0.52, hole: ellipse(0.5, 0.30, 0.38, 0.15), width: 1.15),
-        "cloud": Bed(seat: 0.66, hole: ellipse(0.5, 0.50, 0.25, 0.15), width: 1.45),
-        "box": Bed(cx: 0.47, seat: 0.55, hole: ellipse(0.47, 0.20, 0.30, 0.12), width: 1.15),
-        "moon": Bed(cx: 0.62, seat: 0.64, hole: ellipse(0.62, 0.47, 0.22, 0.17), width: 1.30),
-        "strawberry": Bed(seat: 0.93, hole: nil, width: 1.15),        // the cat sits in front of its cave
-        "teacup": Bed(cx: 0.43, seat: 0.50, hole: ellipse(0.43, 0.20, 0.33, 0.10), width: 1.20),
-        "sofa": Bed(seat: 0.66, hole: ellipse(0.5, 0.50, 0.28, 0.13), width: 1.25),
-        "heatpad": Bed(seat: 0.45, hole: nil, width: 1.15),           // flat: the cat sits on top
+        "donut": Bed(seat: 0.62, hole: ellipse(0.5, 0.37, 0.27, 0.19), width: 0.98),
+        "basket": Bed(seat: 0.52, hole: ellipse(0.5, 0.30, 0.38, 0.15), width: 0.86),
+        "cloud": Bed(seat: 0.66, hole: ellipse(0.5, 0.50, 0.25, 0.15), width: 1.09),
+        "box": Bed(cx: 0.47, seat: 0.55, hole: ellipse(0.47, 0.20, 0.30, 0.12), width: 0.86),
+        "moon": Bed(cx: 0.62, seat: 0.64, hole: ellipse(0.62, 0.47, 0.22, 0.17), width: 1.15),
+        "strawberry": Bed(seat: 0.97, hole: nil, width: 1.20),        // the cat sits in front of its cave
+        "teacup": Bed(cx: 0.43, seat: 0.50, hole: ellipse(0.43, 0.20, 0.33, 0.10), width: 0.90),
+        "sofa": Bed(seat: 0.66, hole: ellipse(0.5, 0.50, 0.28, 0.13), width: 0.94),
+        "heatpad": Bed(seat: 0.45, hole: nil, width: 0.86),           // flat: the cat sits on top
     ]
-    static func bed(_ item: CozyItem) -> Bed { beds[item.id] ?? Bed(seat: 0.6, hole: nil, width: 1.2) }
+    static func bed(_ item: CozyItem) -> Bed { beds[item.id] ?? Bed(seat: 0.6, hole: nil, width: 1.06) }
 }
 
 /// The front rim of the bed, over the cat, so the cat sits down in the bed instead of in front of it.
@@ -987,12 +1007,25 @@ struct CozyBedFront: View {
             Image(item.art).resizable().scaledToFit()
                 .frame(width: f.width, height: f.height)
                 .mask {
+                    // only the bed's front: below the lower edge of the hollow and across its width, fading out at
+                    // the hollow's sides. A tail lying over the bed's side stays in front of it, and anything going
+                    // down into the bed is hidden along the curve of the rim, not along a straight line.
                     Canvas { ctx, s in
                         let h = CGRect(x: hole.minX * s.width, y: hole.minY * s.height, width: hole.width * s.width, height: hole.height * s.height)
-                        ctx.fill(Path(CGRect(x: 0, y: h.midY, width: s.width, height: s.height - h.midY)), with: .color(.black))
-                        ctx.blendMode = .destinationOut
+                        var front = Path()
+                        let steps = 24
+                        front.move(to: CGPoint(x: h.minX, y: s.height))
+                        for i in 0...steps {
+                            let a = Double.pi - Double.pi * Double(i) / Double(steps)
+                            front.addLine(to: CGPoint(x: h.midX + h.width / 2 * CGFloat(cos(a)), y: h.midY + h.height / 2 * CGFloat(sin(a))))
+                        }
+                        front.addLine(to: CGPoint(x: h.maxX, y: s.height))
+                        front.closeSubpath()
                         ctx.addFilter(.blur(radius: 1.5))
-                        ctx.fill(Path(ellipseIn: h), with: .color(.black))
+                        ctx.fill(front, with: .linearGradient(
+                            Gradient(stops: [.init(color: .clear, location: 0), .init(color: .black, location: 0.12),
+                                             .init(color: .black, location: 0.88), .init(color: .clear, location: 1)]),
+                            startPoint: CGPoint(x: h.minX, y: 0), endPoint: CGPoint(x: h.maxX, y: 0)))
                     }
                 }
                 .position(x: f.midX, y: f.midY)
@@ -1137,50 +1170,52 @@ struct CozyCornerView: View {
         .foregroundColor(Palette.ink)
     }
 
-    private static let sceneHeight: CGFloat = 430
-    private static let sceneTop: CGFloat = 70
-    private static let previewHeight: CGFloat = 292
-    /// the room with its things and the cat, as it would look on the pet screen
+    /// The preview is the pet screen itself, drawn at a phone's size and shrunk, cut to the part from just under
+    /// the top buttons to just above the cat picker, so everything stands exactly where it will on the pet screen.
+    private static let phone = CGSize(width: 390, height: 845)
+    private static let cutTop: CGFloat = 0.12, cutBottom: CGFloat = 0.88
+    private static let previewHeight: CGFloat = 380
     private var preview: some View {
-        GeometryReader { g in
-            // a scene a little taller than the window, moved up so the empty top of the room is cut off
-            let size = CGSize(width: g.size.width, height: Self.sceneHeight)
-            let items = previewItems
-            ZStack(alignment: .topLeading) {
-                if let room = previewRoom { CozyRoomPicture(room: room) } else { Palette.cream }
-                CozyBackItems(items: items, size: size)
-                TimelineView(.animation) { t in
-                    let now = t.date.timeIntervalSinceReferenceDate
-                    let hop = toyTapped.map { CGFloat(min(1, max(0, t.date.timeIntervalSince($0) / 0.6))) } ?? 0
-                    ZStack(alignment: .topLeading) {
-                        Canvas { ctx, s in
-                            CatArt(breed: cat, placement: .room, squish: sin(hop * .pi) * 0.6,
-                                   lean: CGPoint(x: -0.8 * sin(hop * .pi), y: 0),
-                                   tailPhase: now * 1.6, clock: now).drawCat(ctx, s)
-                        }
-                        .allowsHitTesting(false)
-                        if let bed = items[.bed] { CozyBedFront(item: bed, size: size) }
-                        if let toy = items[.toy] {
-                            CozyToy(item: toy, size: size, hop: hop) { bounce() }
-                        }
+        let scale = Self.previewHeight / ((Self.cutBottom - Self.cutTop) * Self.phone.height)
+        let size = Self.phone
+        let items = previewItems
+        return ZStack(alignment: .topLeading) {
+            if let room = previewRoom { CozyRoomPicture(room: room) } else { Palette.card }
+            CozyBackItems(items: items, size: size)
+            TimelineView(.animation) { t in
+                let now = t.date.timeIntervalSinceReferenceDate
+                let hop = toyTapped.map { CGFloat(min(1, max(0, t.date.timeIntervalSince($0) / 0.6))) } ?? 0
+                ZStack(alignment: .topLeading) {
+                    Canvas { ctx, s in
+                        CatArt(breed: cat, placement: .room, squish: sin(hop * .pi) * 0.6,
+                               lean: CGPoint(x: -0.8 * sin(hop * .pi), y: 0),
+                               tailPhase: now * 1.8, clock: now).drawCat(ctx, s)
+                    }
+                    .allowsHitTesting(false)
+                    if let bed = items[.bed] { CozyBedFront(item: bed, size: size) }
+                    if let toy = items[.toy] {
+                        CozyToy(item: toy, size: size, hop: hop) { bounce() }
                     }
                 }
             }
-            .frame(width: size.width, height: size.height)
-            .offset(y: -Self.sceneTop)
         }
-        .frame(height: Self.previewHeight)
-        .clipShape(RoundedRectangle(cornerRadius: 28))
-        .contentShape(RoundedRectangle(cornerRadius: 28))
-        .overlay(alignment: .topLeading) {
+        .frame(width: size.width, height: size.height)
+        .scaleEffect(scale, anchor: .topLeading)
+        .offset(y: -Self.cutTop * size.height * scale)
+        .frame(width: size.width * scale, height: Self.previewHeight, alignment: .topLeading)
+        .clipShape(RoundedRectangle(cornerRadius: 26))
+        .contentShape(RoundedRectangle(cornerRadius: 26))
+        .overlay(RoundedRectangle(cornerRadius: 26).strokeBorder(Palette.outlineButton.opacity(0.5), lineWidth: 1))
+        .frame(maxWidth: .infinity)
+        .overlay(alignment: .bottom) {
             Text("\(cat.name) · \(previewRoom?.name ?? "No room")")
                 .font(.system(size: 12, weight: .heavy))
                 .foregroundColor(.white)
                 .padding(.horizontal, 10).padding(.vertical, 5)
                 .background(Capsule().fill(Palette.ink.opacity(0.85)))
-                .padding(14)
+                .offset(y: 12)
         }
-        .frame(maxWidth: .infinity)
+        .padding(.bottom, 12)
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Preview: \(cat.name), \(previewRoom?.name ?? "no room")")
     }

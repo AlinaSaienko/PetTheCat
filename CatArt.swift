@@ -259,9 +259,10 @@ private func taper(_ a: CGPoint, _ c: CGPoint, _ e: CGPoint, _ w0: CGFloat) -> P
 struct CatArt {
     enum Placement { case screen, widget, thumb, room }
 
-    /// Cozy Corner: the cat is smaller, so the room and its things fit around it. Size unit and floor line.
+    /// Cozy Corner: the cat stays close to its usual size (about 85%) and a little higher, so its bed and
+    /// the things at the screen's sides and top fit around it. Size unit and floor line.
     static func roomFrame(_ size: CGSize) -> (u: CGFloat, floorY: CGFloat) {
-        (min(size.width * 0.6, size.height * 0.33), size.height * 0.74)
+        (min(size.width * 0.75, size.height * 0.44), size.height * 0.68)
     }
 
     var breed: Breed

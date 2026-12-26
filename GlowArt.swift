@@ -342,19 +342,21 @@ extension CatArt {
         }
 
         // tail sways around where it leaves the body; faster when annoyed
-        let ang = (CGFloat(sin(tailPhase)) * (0.05 + 0.05 * intensity) + CGFloat(sin(tailPhase * 2)) * 0.09 * irritation) * look.tailSwing
+        // how far the tail swings (radians at the tip): a lazy swish at rest, livelier while petted, a lash when annoyed.
+        // The wave itself runs on tailPhase, which speeds up the same way (ContentView.tick).
+        let amp = (0.16 + 0.08 * intensity + 0.30 * irritation) * look.tailSwing
         let base = sp(look.tailBase.x, look.tailBase.y)
         // The tail bends rather than turning stiffly: it stays still where it touches the body and
         // swings fully at the tip, so no gap opens at the joint. The painted tail also holds a strip
         // of body fur along its edge; that strip touches the body, so it stays put too. The glow
         // around the tail bends with it.
         c.drawLayer { l in
-            if ang != 0, #available(iOS 17, *), let bend = TailBend.weights(look) {
+            if amp != 0, #available(iOS 17, *), let bend = TailBend.weights(look) {
                 let cell = frame.width / CGFloat(TailBend.cells)
                 l.addFilter(.distortionShader(
-                    ShaderLibrary.tailBend(.float2(base), .float(Float(ang)), .float2(frame.origin), .float(Float(cell)),
-                                           .float(Float(TailBend.cells)), .floatArray(bend)),
-                    maxSampleOffset: CGSize(width: 24 * k, height: 24 * k)))
+                    ShaderLibrary.tailBend(.float2(base), .float(Float(amp)), .float(Float(tailPhase)), .float2(frame.origin),
+                                           .float(Float(cell)), .float(Float(TailBend.cells)), .floatArray(bend)),
+                    maxSampleOffset: CGSize(width: 40 * k, height: 40 * k)))
             }
             if look.halo { l.draw(layer("glow"), in: frame) }
             l.draw(layer("tail"), in: frame)
@@ -468,12 +470,22 @@ enum TailBend {
             }
             d[y * n + x] = v
         } }
-        // Glow tails are long and fluffy: they reach full swing 40 units out; the cubs' short tails by 24
-        let reach: Float = look.halo ? 40 : 24
+        // how far along the tail each spot is: 0 at the body, 1 at the tip (the tail cell farthest from the body),
+        // so a wave can run from the base to the tip
+        var tail = [UInt8](repeating: 0, count: n * n)
+        if let timg = UIImage(named: "\(look.prefix)_\(look.asset)_tail")?.cgImage,
+           let tctx = CGContext(data: &tail, width: n, height: n, bitsPerComponent: 8, bytesPerRow: n,
+                                space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.alphaOnly.rawValue) {
+            tctx.interpolationQuality = .high
+            tctx.draw(timg, in: CGRect(x: 0, y: 0, width: n, height: n))
+        }
+        var tip: Float = 0
+        for i in 0..<(n * n) where tail[i] > 60 && d[i] < 1e5 { tip = max(tip, d[i]) }
         let unit = Float(320) / Float(n)
+        tip = max(tip, 10 / unit)       // a tail at least 10 units long
         let w = d.map { v -> Float in
-            let t = max(0, min(1, (v * unit - 2) / (reach - 2)))
-            return t * t * (3 - 2 * t)
+            let t = max(0, min(1, (v - 0.5) / tip))
+            return t
         }
         cache[name] = w
         return w

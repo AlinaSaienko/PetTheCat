@@ -2,10 +2,12 @@
 #include <SwiftUI/SwiftUI_Metal.h>
 using namespace metal;
 
-// Bends a painted tail around its hinge. Each spot turns by `angle` times its weight from the grid
-// (0 where the tail touches the body, 1 well away from it), so the tail stays joined to the body.
-// Returns where to read the unbent picture for this pixel.
-[[ stitchable ]] float2 tailBend(float2 pos, float2 hinge, float angle, float2 origin, float cell, float cells,
+// Moves a painted tail like a real one: a slow bend that starts at the base and travels out to the tip,
+// so the tip follows a moment later and curls a little more than the rest.
+// Each spot turns around the hinge by an angle that depends on how far along the tail it is (the weight
+// grid: 0 where the tail touches the body, 1 at the tip), so the tail stays joined to the body.
+// Returns where to read the still picture for this pixel.
+[[ stitchable ]] float2 tailBend(float2 pos, float2 hinge, float amp, float phase, float2 origin, float cell, float cells,
                                  device const float *w, int count) {
     int n = int(cells);
     float2 g = clamp((pos - origin) / cell - 0.5, float2(0), float2(cells - 1));
@@ -14,7 +16,9 @@ using namespace metal;
     float fx = g.x - float(x0), fy = g.y - float(y0);
     float top = mix(w[y0 * n + x0], w[y0 * n + x1], fx);
     float bottom = mix(w[y1 * n + x0], w[y1 * n + x1], fx);
-    float t = -angle * mix(top, bottom, fy);
+    float s0 = mix(top, bottom, fy);
+    // the whole tail leans a little with the beat, and a wave runs down it towards the tip
+    float t = -amp * (0.40 * s0 * sin(phase) + 0.60 * s0 * s0 * sin(phase - 1.9 * s0));
     float2 d = pos - hinge;
     float s = sin(t), c = cos(t);
     return hinge + float2(d.x * c - d.y * s, d.x * s + d.y * c);
