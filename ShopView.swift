@@ -754,6 +754,7 @@ struct MagicShopView: View {
                         }
                     }
                 }
+                MagicRoomNote(store: store, cat: cat, pickingRoom: false)
                 Text("Bought magic works on every cat, from every series. Prices are in treats: earn them by visiting every day, petting, opening boxes and finding new cats.")
                     .font(.system(size: 12))
                     .foregroundColor(Palette.muted)
@@ -929,13 +930,12 @@ struct TreatsView: View {
 // MARK: - Cozy Corner: rooms and things in them
 
 /// Where each spot's item stands around the cat, in the same space the cat is drawn in (CatArt placement .room).
-/// The bed is under the cat; the other spots use the whole screen around it, each in its own place so nothing
-/// hides another: the wall thing over the cat's head, the climber at the left edge (behind the bed), the floor thing
-/// at the right edge on the floor line (in front of the bed), the toy in front at the bottom left.
+/// Fixed places (Alina, 2026-12-26): the bed under the cat; the wall thing high up, just under the top buttons;
+/// the climber at the left edge behind the cat; the toy in the front left corner and the floor thing in the front
+/// right corner, both just above the cat picker and drawn in front of the bed, so they are always fully seen.
 enum CozyLayout {
-    /// Where an item goes on a screen of this size. Pass the cat's bed, if it has one, so nothing is put on or
-    /// against the bed: things keep a little space from the bed and from the cat.
-    static func frame(_ item: CozyItem, in size: CGSize, bed: CozyItem? = nil) -> CGRect {
+    /// Where an item goes on a screen of this size.
+    static func frame(_ item: CozyItem, in size: CGSize) -> CGRect {
         let (u, floorY) = CatArt.roomFrame(size)
         let w = size.width, h = size.height, mid = w / 2
         if item.spot == .bed {
@@ -944,15 +944,10 @@ enum CozyLayout {
             let fw = b.width * u, fh = fw / item.aspect
             return CGRect(x: mid - b.cx * fw, y: floorY - b.seat * fh, width: fw, height: fh)
         }
-        let bf = bed.map { frame($0, in: size) }
         // the cat's ear tips are about 0.97 u above its floor line
         let catTop = floorY - 0.97 * u
-        // the gap kept between things
-        let gap = 0.012 * h
-        // front things start below the cat's paws (about 0.10 u under its floor line) and the bed's bottom edge,
-        // and end above the cat picker
-        let under = max(floorY + 0.10 * u, bf?.maxY ?? 0) + gap
-        let last = h * 0.875
+        // front things stand on this line, just above the cat picker
+        let front = h * 0.87
         // the largest width and height an item may take, and where it stands
         var fw: CGFloat = 0, fh: CGFloat = 0
         func fit(_ maxW: CGFloat, _ maxH: CGFloat) {
@@ -961,25 +956,23 @@ enum CozyLayout {
         }
         switch item.spot {
         case .wall:
-            // between the top buttons and the cat's ears (or the top of a tall bed)
-            let bottom = min(catTop, bf?.minY ?? catTop) - gap, top = max(h * 0.13, bottom - 0.17 * h)
-            fit(w * 0.56, bottom - top)
-            return CGRect(x: mid - fw / 2, y: bottom - fh, width: fw, height: fh)
+            // high up, just under the top buttons and the hint, never down to the cat's ears
+            let top = h * 0.135, bottom = min(h * 0.29, catTop - 0.012 * h)
+            fit(w * 0.60, bottom - top)
+            return CGRect(x: mid - fw / 2, y: top, width: fw, height: fh)
         case .climb:
-            // at the left edge, standing farther back than the cat, and narrower when the bed is wide
-            var right = w * 0.31
-            if let bf { right = min(right, max(w * 0.20, bf.minX + 0.06 * bf.width)) }
-            fit(right - 0.01 * w, h * 0.36)
-            return CGRect(x: 0.01 * w, y: floorY - 0.24 * u - fh, width: fw, height: fh)
+            // at the left edge, a little farther back than the cat, standing on the room's floor (the low tunnel
+            // is wider, so it isn't tiny)
+            fit(w * (item.aspect > 1.3 ? 0.40 : 0.32), h * 0.34)
+            return CGRect(x: 0.01 * w, y: floorY - 0.12 * u - fh, width: fw, height: fh)
         case .floor:
-            // in the front right corner, below the bed
-            fit(w * 0.30, min(h * 0.16, last - under))
-            return CGRect(x: w * 0.97 - fw, y: under, width: fw, height: fh)
+            fit(w * 0.28, h * 0.13)
+            return CGRect(x: w * 0.97 - fw, y: front - fh, width: fw, height: fh)
         case .toy:
-            // in the front left corner; a bag or a ball tower is something a cat could climb into, so it is bigger
+            // a bag or a ball tower is something a cat could climb into, so it is bigger than a ball
             let big = bigToys.contains(item.id)
-            fit(w * (big ? 0.38 : 0.22), min(h * (big ? 0.15 : 0.10), last - under))
-            return CGRect(x: w * 0.03, y: max(under, floorY + 0.13 * h - fh), width: fw, height: fh)
+            fit(w * (big ? 0.38 : 0.24), h * (big ? 0.15 : 0.11))
+            return CGRect(x: w * 0.03, y: front - fh, width: fw, height: fh)
         case .bed:
             return .zero
         }
@@ -997,8 +990,8 @@ enum CozyLayout {
         }
     }
 
-    /// behind the cat, back to front (the toy goes in front of the cat)
-    static let behind: [CozySpot] = [.wall, .climb, .bed, .floor]
+    /// behind the cat, back to front (the floor thing and the toy go in front of the cat and the bed)
+    static let behind: [CozySpot] = [.wall, .climb, .bed]
 
 /// How a cat sits in a bed, in fractions of the bed picture: `cx`, `seat` = where the cat's paws rest;
     /// `hole` = the hollow the cat sits in (an ellipse). Everything of the bed below the hollow's middle and
@@ -1014,8 +1007,7 @@ enum CozyLayout {
         "basket": Bed(seat: 0.52, hole: ellipse(0.5, 0.30, 0.38, 0.15), width: 0.86, solid: true),
         "cloud": Bed(seat: 0.66, hole: ellipse(0.5, 0.50, 0.25, 0.15), width: 1.09),
         "box": Bed(cx: 0.47, seat: 0.55, hole: ellipse(0.47, 0.20, 0.30, 0.12), width: 0.86, solid: true),
-        "strawberry": Bed(seat: 0.97, hole: nil, width: 1.0),        // the cat sits in front of its cave
-        "teacup": Bed(cx: 0.43, seat: 0.50, hole: ellipse(0.43, 0.20, 0.33, 0.10), width: 0.90, solid: true),
+                "teacup": Bed(cx: 0.43, seat: 0.50, hole: ellipse(0.43, 0.20, 0.33, 0.10), width: 0.90, solid: true),
         "sofa": Bed(seat: 0.66, hole: ellipse(0.5, 0.50, 0.28, 0.13), width: 0.94),
         "heatpad": Bed(seat: 0.45, hole: nil, width: 0.86),           // flat: the cat sits on top
     ]
@@ -1093,6 +1085,26 @@ struct CozyRoomPicture: View {
     }
 }
 
+/// The floor thing, in front of the cat and the bed so it is always fully seen.
+struct CozyFrontItems: View {
+    let items: [CozySpot: CozyItem]
+    let size: CGSize
+    var body: some View {
+        ZStack(alignment: .topLeading) {
+            if let item = items[.floor] {
+                let f = CozyLayout.frame(item, in: size)
+                CozyContactShadow(frame: f)
+                Image(item.art).resizable().scaledToFit()
+                    .frame(width: f.width, height: f.height)
+                    .position(x: f.midX, y: f.midY)
+            }
+        }
+        .frame(width: size.width, height: size.height)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+}
+
 /// The items that stand behind the cat.
 struct CozyBackItems: View {
     let items: [CozySpot: CozyItem]
@@ -1101,7 +1113,7 @@ struct CozyBackItems: View {
         ZStack(alignment: .topLeading) {
             ForEach(CozyLayout.behind, id: \.self) { spot in
                 if let item = items[spot] {
-                    let f = CozyLayout.frame(item, in: size, bed: items[.bed])
+                    let f = CozyLayout.frame(item, in: size)
                     if CozyLayout.standsOnFloor(item) { CozyContactShadow(frame: f) }
                     Image(item.art).resizable().scaledToFit()
                         .frame(width: f.width, height: f.height)
@@ -1119,13 +1131,11 @@ struct CozyBackItems: View {
 struct CozyToy: View {
     let item: CozyItem
     let size: CGSize
-    /// the cat's bed, so the toy keeps clear of it
-    var bed: CozyItem? = nil
     /// how far through its hop the toy is: 0 and 1 = resting, in between = in the air
     var hop: CGFloat = 0
     var onTap: (() -> Void)? = nil
     var body: some View {
-        let f = CozyLayout.frame(item, in: size, bed: bed)
+        let f = CozyLayout.frame(item, in: size)
         let lift = sin(hop * .pi) * f.height * 0.9
         CozyContactShadow(frame: f).opacity(1 - 0.6 * Double(sin(hop * CGFloat.pi)))
         Image(item.art).resizable().scaledToFit()
@@ -1139,6 +1149,37 @@ struct CozyToy: View {
             .accessibilityLabel("\(item.name). Tap to play")
             .accessibilityAddTraits(.isButton)
             .accessibilityAction { onTap?() }
+    }
+}
+
+/// Magic and a room don't go together on one cat (both on one screen is too much, Alina 2026-12-26). This says so
+/// wherever the player picks one of them, or nothing when it doesn't matter for this cat.
+struct MagicRoomNote: View {
+    @ObservedObject var store: CollectionStore
+    let cat: Breed
+    /// true on a page where the player picks a room, false where they pick magic
+    let pickingRoom: Bool
+    private var text: String? {
+        let hasRoom = store.room(for: cat.id) != nil
+        if pickingRoom {
+            guard store.chosenMagic(for: cat) != nil else { return nil }
+            return hasRoom ? "\(cat.name)'s magic is off while \(cat.name) has a room. Pick No room to bring it back."
+                           : "Picking a room turns off \(cat.name)'s magic, so the screen doesn't get too busy."
+        }
+        return hasRoom ? "Magic is off for \(cat.name) while \(cat.name) has a room. Pick No room in the Corner to use magic again." : nil
+    }
+    var body: some View {
+        if let text {
+            HStack(alignment: .top, spacing: 8) {
+                Image(systemName: "info.circle.fill").foregroundColor(Palette.red)
+                Text(text).font(.system(size: 13, weight: .semibold)).fixedSize(horizontal: false, vertical: true)
+            }
+            .foregroundColor(Palette.ink)
+            .padding(12)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(RoundedRectangle(cornerRadius: 14).fill(Palette.card))
+            .accessibilityElement(children: .combine)
+        }
     }
 }
 
@@ -1193,6 +1234,7 @@ struct CozyCornerView: View {
             VStack(alignment: .leading, spacing: 14) {
                 preview
                 tabs
+                if tab == "rooms" { MagicRoomNote(store: store, cat: cat, pickingRoom: true) }
                 LazyVGrid(columns: columns, spacing: 10) {
                     if tab == "rooms" {
                         noRoomTile
@@ -1240,8 +1282,9 @@ struct CozyCornerView: View {
                     }
                     .allowsHitTesting(false)
                     if let bed = items[.bed] { CozyBedFront(item: bed, size: size) }
+                    CozyFrontItems(items: items, size: size)
                     if let toy = items[.toy] {
-                        CozyToy(item: toy, size: size, bed: items[.bed], hop: hop) { bounce() }
+                        CozyToy(item: toy, size: size, hop: hop) { bounce() }
                     }
                 }
             }
@@ -1593,6 +1636,7 @@ struct StyleSheet: View {
             pages
             ScrollView {
                 VStack(spacing: 12) {
+                    if page == "magic" || page == "rooms" { MagicRoomNote(store: store, cat: cat, pickingRoom: page == "rooms") }
                     LazyVGrid(columns: columns, spacing: 10) { tiles }
                     if page == "magic" && worn != "glow" {
                         Button(worn == "none" ? "Take magic off all my cats" : "Use on all my cats") {

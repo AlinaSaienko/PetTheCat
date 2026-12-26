@@ -262,7 +262,7 @@ struct CatArt {
     /// Cozy Corner: the cat stays close to its usual size (about 85%) and a little higher, so its bed and
     /// the things at the screen's sides and top fit around it. Size unit and floor line.
     static func roomFrame(_ size: CGSize) -> (u: CGFloat, floorY: CGFloat) {
-        (min(size.width * 0.75, size.height * 0.44), size.height * 0.64)
+        (min(size.width * 0.75, size.height * 0.44), size.height * 0.74)
     }
 
     var breed: Breed

@@ -566,7 +566,7 @@ struct CozyItem: Identifiable, Equatable {
         CozyItem(id: "cloud", name: "Cloud bed", spot: .bed, price: 90, aspect: 1.39),
         CozyItem(id: "box", name: "Heart box", spot: .bed, price: 30, aspect: 1.38),
         // the Moon bed (cozy_moon) is out for now: the cat looked odd sitting in it (Alina, 2026-12-26)
-        CozyItem(id: "strawberry", name: "Strawberry cave", spot: .bed, price: 120, aspect: 1.00),
+        // the Strawberry cave and the Bookshelf are out for now (Alina, 2026-12-26)
         CozyItem(id: "teacup", name: "Teacup bed", spot: .bed, price: 100, aspect: 1.39),
         CozyItem(id: "sofa", name: "Kitty sofa", spot: .bed, price: 150, aspect: 1.37),
         CozyItem(id: "heatpad", name: "Warm pad", spot: .bed, price: 60, aspect: 1.64),
@@ -590,7 +590,6 @@ struct CozyItem: Identifiable, Equatable {
         CozyItem(id: "clock", name: "Kitty clock", spot: .wall, price: 60, aspect: 0.96),
         CozyItem(id: "bunting", name: "Bunting", spot: .wall, price: 40, aspect: 2.29),
         CozyItem(id: "lights", name: "Fairy lights", spot: .wall, price: 60, aspect: 2.11),
-        CozyItem(id: "shelf", name: "Bookshelf", spot: .floor, price: 80, aspect: 0.94),
         CozyItem(id: "lamp", name: "Mushroom lamp", spot: .floor, price: 60, aspect: 0.90),
         CozyItem(id: "plant", name: "Monstera", spot: .floor, price: 50, aspect: 0.98),
         CozyItem(id: "bowl", name: "Fish bowl", spot: .floor, price: 30, aspect: 1.51),

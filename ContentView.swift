@@ -155,8 +155,9 @@ struct ContentView: View {
                     }
                     .accessibilityLabel("\(breed.name) cat. Drag on the cat to pet it.")
                 if let bed = roomItems[.bed] { CozyBedFront(item: bed, size: geo.size) }
+                if cozy { CozyFrontItems(items: roomItems, size: geo.size) }
                 if let toy = roomItems[.toy] {
-                    CozyToy(item: toy, size: geo.size, bed: roomItems[.bed], hop: toyHop) { playWithToy(toy) }
+                    CozyToy(item: toy, size: geo.size, hop: toyHop) { playWithToy(toy) }
                 }
                 Canvas { ctx, _ in PetSparkle.draw(sparkles, in: ctx) }
                     .allowsHitTesting(false)

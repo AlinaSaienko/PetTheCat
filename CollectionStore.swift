@@ -333,7 +333,14 @@ final class CollectionStore: ObservableObject {
     var ownedMagic: [Magic] { Magic.all.filter(ownsMagic) }
 
     /// What flies out of this cat while it is petted: the magic it wears, else (Glow Fluff) its own glow, else nothing.
+    /// The magic that flies out when this cat is petted. A cat with a Cozy Corner room has none: the room already
+    /// fills the screen (Alina, 2026-12-26). Its magic choice is kept, so it comes back when the room is taken off.
     func activeMagic(for b: Breed) -> Magic? {
+        room(for: b.id) == nil ? chosenMagic(for: b) : nil
+    }
+
+    /// the magic this cat would have without a room
+    func chosenMagic(for b: Breed) -> Magic? {
         switch magicData.worn[b.id] {
         case "none"?: return nil
         case let id?: if let m = Magic.by(id), ownsMagic(m) { return m }
