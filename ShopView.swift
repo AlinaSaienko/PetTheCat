@@ -933,46 +933,53 @@ struct TreatsView: View {
 /// hides another: the wall thing over the cat's head, the climber at the left edge (behind the bed), the floor thing
 /// at the right edge on the floor line (in front of the bed), the toy in front at the bottom left.
 enum CozyLayout {
-    static func frame(_ item: CozyItem, in size: CGSize) -> CGRect {
+    /// Where an item goes on a screen of this size. Pass the cat's bed, if it has one, so nothing is put on or
+    /// against the bed: things keep a little space from the bed and from the cat.
+    static func frame(_ item: CozyItem, in size: CGSize, bed: CozyItem? = nil) -> CGRect {
         let (u, floorY) = CatArt.roomFrame(size)
         let w = size.width, h = size.height, mid = w / 2
         if item.spot == .bed {
             // a bed is placed so the cat sits down in it: its seat line is on the cat's floor line
-            let b = bed(item)
+            let b = self.bed(item)
             let fw = b.width * u, fh = fw / item.aspect
             return CGRect(x: mid - b.cx * fw, y: floorY - b.seat * fh, width: fw, height: fh)
         }
+        let bf = bed.map { frame($0, in: size) }
         // the cat's ear tips are about 0.97 u above its floor line
         let catTop = floorY - 0.97 * u
+        // the gap kept between things
+        let gap = 0.012 * h
+        // front things start below the cat's paws (about 0.10 u under its floor line) and the bed's bottom edge,
+        // and end above the cat picker
+        let under = max(floorY + 0.10 * u, bf?.maxY ?? 0) + gap
+        let last = h * 0.875
         // the largest width and height an item may take, and where it stands
-        var fw: CGFloat, fh: CGFloat
+        var fw: CGFloat = 0, fh: CGFloat = 0
         func fit(_ maxW: CGFloat, _ maxH: CGFloat) {
             fw = maxW; fh = fw / item.aspect
             if fh > maxH { fh = maxH; fw = fh * item.aspect }
         }
-        fw = 0; fh = 0
         switch item.spot {
         case .wall:
-            // between the top buttons and the cat's ears
-            let bottom = catTop - 0.01 * h, top = max(h * 0.13, bottom - 0.17 * h)
+            // between the top buttons and the cat's ears (or the top of a tall bed)
+            let bottom = min(catTop, bf?.minY ?? catTop) - gap, top = max(h * 0.13, bottom - 0.17 * h)
             fit(w * 0.56, bottom - top)
             return CGRect(x: mid - fw / 2, y: bottom - fh, width: fw, height: fh)
         case .climb:
-            fit(w * 0.30, h * 0.36)
-            let x = 0.01 * w
-            // tall climbers stand farther back than the bed, so the bed never hides them; the low tunnel lies
-            // on the cat's floor line instead, so it doesn't look lifted
-            let back = item.aspect > 1.3 ? -0.04 : 0.24
-            return CGRect(x: x, y: floorY - back * u - fh, width: fw, height: fh)
+            // at the left edge, standing farther back than the cat, and narrower when the bed is wide
+            var right = w * 0.31
+            if let bf { right = min(right, max(w * 0.20, bf.minX + 0.06 * bf.width)) }
+            fit(right - 0.01 * w, h * 0.36)
+            return CGRect(x: 0.01 * w, y: floorY - 0.24 * u - fh, width: fw, height: fh)
         case .floor:
-            fit(w * 0.25, h * 0.20)
-            // on the cat's own floor line, a little nearer than the bed (drawn after it), so it stands on the floor
-            return CGRect(x: w * 0.99 - fw, y: floorY + 0.08 * u - fh, width: fw, height: fh)
+            // in the front right corner, below the bed
+            fit(w * 0.30, min(h * 0.16, last - under))
+            return CGRect(x: w * 0.97 - fw, y: under, width: fw, height: fh)
         case .toy:
-            // a bag or a ball tower is something a cat could climb into, so it is bigger than a ball or a mouse
-            let big = CozyLayout.bigToys.contains(item.id)
-            fit(w * (big ? 0.38 : 0.22), h * (big ? 0.15 : 0.10))
-            return CGRect(x: w * 0.03, y: floorY + (big ? 0.155 : 0.13) * h - fh, width: fw, height: fh)
+            // in the front left corner; a bag or a ball tower is something a cat could climb into, so it is bigger
+            let big = bigToys.contains(item.id)
+            fit(w * (big ? 0.38 : 0.22), min(h * (big ? 0.15 : 0.10), last - under))
+            return CGRect(x: w * 0.03, y: max(under, floorY + 0.13 * h - fh), width: fw, height: fh)
         case .bed:
             return .zero
         }
@@ -1007,7 +1014,7 @@ enum CozyLayout {
         "basket": Bed(seat: 0.52, hole: ellipse(0.5, 0.30, 0.38, 0.15), width: 0.86, solid: true),
         "cloud": Bed(seat: 0.66, hole: ellipse(0.5, 0.50, 0.25, 0.15), width: 1.09),
         "box": Bed(cx: 0.47, seat: 0.55, hole: ellipse(0.47, 0.20, 0.30, 0.12), width: 0.86, solid: true),
-        "strawberry": Bed(seat: 0.97, hole: nil, width: 1.20),        // the cat sits in front of its cave
+        "strawberry": Bed(seat: 0.97, hole: nil, width: 1.0),        // the cat sits in front of its cave
         "teacup": Bed(cx: 0.43, seat: 0.50, hole: ellipse(0.43, 0.20, 0.33, 0.10), width: 0.90, solid: true),
         "sofa": Bed(seat: 0.66, hole: ellipse(0.5, 0.50, 0.28, 0.13), width: 0.94),
         "heatpad": Bed(seat: 0.45, hole: nil, width: 0.86),           // flat: the cat sits on top
@@ -1094,7 +1101,7 @@ struct CozyBackItems: View {
         ZStack(alignment: .topLeading) {
             ForEach(CozyLayout.behind, id: \.self) { spot in
                 if let item = items[spot] {
-                    let f = CozyLayout.frame(item, in: size)
+                    let f = CozyLayout.frame(item, in: size, bed: items[.bed])
                     if CozyLayout.standsOnFloor(item) { CozyContactShadow(frame: f) }
                     Image(item.art).resizable().scaledToFit()
                         .frame(width: f.width, height: f.height)
@@ -1112,11 +1119,13 @@ struct CozyBackItems: View {
 struct CozyToy: View {
     let item: CozyItem
     let size: CGSize
+    /// the cat's bed, so the toy keeps clear of it
+    var bed: CozyItem? = nil
     /// how far through its hop the toy is: 0 and 1 = resting, in between = in the air
     var hop: CGFloat = 0
     var onTap: (() -> Void)? = nil
     var body: some View {
-        let f = CozyLayout.frame(item, in: size)
+        let f = CozyLayout.frame(item, in: size, bed: bed)
         let lift = sin(hop * .pi) * f.height * 0.9
         CozyContactShadow(frame: f).opacity(1 - 0.6 * Double(sin(hop * CGFloat.pi)))
         Image(item.art).resizable().scaledToFit()
@@ -1232,7 +1241,7 @@ struct CozyCornerView: View {
                     .allowsHitTesting(false)
                     if let bed = items[.bed] { CozyBedFront(item: bed, size: size) }
                     if let toy = items[.toy] {
-                        CozyToy(item: toy, size: size, hop: hop) { bounce() }
+                        CozyToy(item: toy, size: size, bed: items[.bed], hop: hop) { bounce() }
                     }
                 }
             }

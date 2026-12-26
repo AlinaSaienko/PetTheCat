@@ -28,22 +28,30 @@ def over(dst,src,x,y,w,h,mask=None):
     if x1<=x0 or y1<=y0: return
     s=(slice(y0-y,y1-y),slice(x0-x,x1-x)); d=(slice(y0,y1),slice(x0,x1))
     dst[d]=dst[d]*(1-a[s])+im[s][...,:3]*a[s]
-def room_frame(W,H): return min(W*0.75,H*0.44), H*0.68
-def frame(iid,W,H):
+def room_frame(W,H): return min(W*0.75,H*0.44), H*0.64
+def frame(iid,W,H,bed=None):
     spot,asp=ITEMS[iid]; u,fl=room_frame(W,H); mid=W/2
     if spot=='bed':
         b=BEDS[iid]; fw=b['width']*u; fh=fw/asp; return (mid-b['cx']*fw, fl-b['seat']*fh, fw, fh)
     catTop=fl-0.97*u
+    bf=frame(bed,W,H) if bed else None
     def fit(mw,mh):
         fw=mw; fh=fw/asp
         if fh>mh: fh=mh; fw=fh*asp
         return fw,fh
+    # the cat's paws reach about 0.10u below its floor line; a bed's bottom edge is lower still
+    under=max(fl+0.10*u, (bf[1]+bf[3]) if bf else 0)+0.012*H
+    last=H*0.875
     if spot=='wall':
-        bottom=catTop-0.01*H; top=max(H*0.13,bottom-0.17*H); fw,fh=fit(W*0.56,bottom-top); return (mid-fw/2,bottom-fh,fw,fh)
-    if spot=='climb': fw,fh=fit(W*0.30,H*0.36); back=-0.04 if asp>1.3 else 0.24; return (0.01*W, fl-back*u-fh, fw, fh)
-    if spot=='floor': fw,fh=fit(W*0.25,H*0.20); return (W*0.99-fw, fl+0.08*u-fh, fw, fh)
+        bottom=min(catTop, bf[1] if bf else catTop)-0.012*H; top=max(H*0.13,bottom-0.17*H); fw,fh=fit(W*0.56,bottom-top); return (mid-fw/2,bottom-fh,fw,fh)
+    if spot=='climb':
+        right=W*0.31
+        if bf: right=min(right,max(W*0.20,bf[0]+0.06*bf[2]))
+        fw,fh=fit(right-0.01*W,H*0.36); return (0.01*W, fl-0.24*u-fh, fw, fh)
+    if spot=='floor':
+        fw,fh=fit(W*0.30,min(H*0.16,last-under)); return (W*0.97-fw, under, fw, fh)
     if spot=='toy':
-        big=iid in ('bag','track'); fw,fh=fit(W*(0.38 if big else 0.22),H*(0.15 if big else 0.10)); return (W*0.03, fl+(0.155 if big else 0.13)*H-fh, fw, fh)
+        big=iid in ('bag','track'); fw,fh=fit(W*(0.38 if big else 0.22),min(H*(0.15 if big else 0.10),last-under)); return (W*0.03, max(under, fl+0.13*H-fh), fw, fh)
 def bed_front_mask(iid,w,h):
     b=BEDS[iid]
     if not b['hole']: return None
@@ -78,11 +86,12 @@ def scene(cat,items,room=None,W=440,H=956,phase=0.0,amp=0.16*0.55,cozy=True,chro
     if room:
         r=art('room_'+room); sc=max(W/r.shape[1],H/r.shape[0]); rw,rh=r.shape[1]*sc,r.shape[0]*sc
         over(img,r,(W-rw)/2,(H-rh)/2,rw,rh)
+    bedid=next((i for i in items if ITEMS[i][0]=='bed'),None)
     order=['wall','climb','bed','floor']
     for sp in order:
         for i in items:
             if ITEMS[i][0]==sp:
-                x,y,w,h=frame(i,W,H)
+                x,y,w,h=frame(i,W,H,bedid)
                 if sp in ('floor',) or (sp=='climb' and i!='hammock'): shadow(img,x,y,w,h)
                 over(img,art('cozy_'+i),x,y,w,h)
     u,fl=room_frame(W,H) if cozy else (min(W*0.88,H*0.55),H*0.72)
@@ -102,7 +111,7 @@ def scene(cat,items,room=None,W=440,H=956,phase=0.0,amp=0.16*0.55,cozy=True,chro
             if m is not None: over(img,art('cozy_'+i),x,y,w,h,mask=m)
     for i in items:
         if ITEMS[i][0]=='toy':
-            x,y,w,h=frame(i,W,H); shadow(img,x,y,w,h); over(img,art('cozy_'+i),x,y,w,h)
+            x,y,w,h=frame(i,W,H,bedid); shadow(img,x,y,w,h); over(img,art('cozy_'+i),x,y,w,h)
     if chrome:
         def pill(x0,y0,x1,y1,col=(0.85,0.82,0.78)):
             cv2.rectangle(img,(int(x0),int(y0)),(int(x1),int(y1)),col,-1)
