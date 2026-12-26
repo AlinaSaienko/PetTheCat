@@ -313,14 +313,14 @@ extension CatArt {
             ctx.fill(ArtRender.sparkle(sp(st.0, st.1), st.2 * k * tw * (1 + 0.4 * intensity)), with: .color(Color(hex: st.3)))
         }
 
-        // floor shadow stays put while the cat squishes
-        ctx.drawLayer { l in
+        // floor shadow stays put while the cat squishes (none in a bed)
+        if !noShadow { ctx.drawLayer { l in
             l.addFilter(.blur(radius: 4 * k))
             l.fill(Path(ellipseIn: CGRect(x: sp(2, 0).x, y: sp(0, 240).y, width: 208 * k, height: 20 * k)),
                    with: .color(Color(hex: 0x7A3020).opacity(silhouette ? 0.10 : 0.20)))
             l.fill(Path(ellipseIn: CGRect(x: sp(16, 0).x, y: sp(0, 237).y, width: 168 * k, height: 10 * k)),
                    with: .color(Color(hex: 0x5A2018).opacity(silhouette ? 0.14 : 0.28)))
-        }
+        } }
 
         // squish and breathe from the floor up, lean a little towards the finger
         let breathe = 1 + 0.012 * CGFloat(sin(clock * 2 * .pi / 3.2))

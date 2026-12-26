@@ -1189,7 +1189,7 @@ struct CozyCornerView: View {
                     Canvas { ctx, s in
                         CatArt(breed: cat, placement: .room, squish: sin(hop * .pi) * 0.6,
                                lean: CGPoint(x: -0.8 * sin(hop * .pi), y: 0),
-                               tailPhase: now * 1.8, clock: now).drawCat(ctx, s)
+                               tailPhase: now * 1.8, clock: now, noShadow: items[.bed] != nil).drawCat(ctx, s)
                     }
                     .allowsHitTesting(false)
                     if let bed = items[.bed] { CozyBedFront(item: bed, size: size) }

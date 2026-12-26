@@ -89,7 +89,7 @@ struct ContentView: View {
     private var art: CatArt {
         CatArt(breed: breed, placement: cozy ? .room : .screen, intensity: intensity, irritation: irritation, squish: squish, lean: lean,
                touching: touching, zone: zone, phase: phase, tailPhase: tailPhase, clock: clock, meow: meowTimer > 0, words: words,
-               onDark: colorScheme == .dark, quietJoy: magic != nil)
+               onDark: colorScheme == .dark, quietJoy: magic != nil, noShadow: roomItems[.bed] != nil)
     }
 
     private var label: String {

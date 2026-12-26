@@ -82,7 +82,8 @@ def scene(cat,items,room=None,W=440,H=956,phase=0.0,amp=0.16*0.55,cozy=True,chro
     hx,hy=P[cat]; S=tail.shape[0]; hp=((hx+60)/320*S,(hy+30)/320*S)
     tb=tail_bend(tail,body,hp,amp,phase)
     # floor shadow
-    sh=np.zeros((H,W),np.float32); cv2.ellipse(sh,(int(ox+(2-100)*k+104*k),int(fl+(240-242)*k+10*k)),(int(104*k),int(10*k)),0,0,360,1,-1)
+    sh=np.zeros((H,W),np.float32)
+    if not any(ITEMS[i][0]=="bed" for i in items): cv2.ellipse(sh,(int(ox+(2-100)*k+104*k),int(fl+(240-242)*k+10*k)),(int(104*k),int(10*k)),0,0,360,1,-1)
     sh=cv2.GaussianBlur(sh,(0,0),4*k)*0.2; img=img*(1-sh[...,None])+np.array([0x20,0x30,0x7A])[None,None,:]/255*sh[...,None]
     for L in (tb,body,layer(cat,'eyes'),layer(cat,'mouth')): over(img,L,fx,fy,fs,fs)
     for i in items:

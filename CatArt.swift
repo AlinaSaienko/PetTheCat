@@ -286,6 +286,8 @@ struct CatArt {
     var onDark = false
     /// the cat shows Pet Magic or its own sparkles: no happy words, emoji or zig-zags then (annoyed ones stay)
     var quietJoy = false
+    /// sitting in a Cozy Corner bed: no floor shadow (the bed is under the cat)
+    var noShadow = false
     /// set while drawing, so comic words can be kept inside the screen
     var screenWidth: CGFloat? = nil
 
