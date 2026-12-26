@@ -21,7 +21,7 @@ C = {
  'reindeer':    dict(eyes=[(365,445,62,60),(610,430,60,60)], nose=(490,472), mouth=(445,492,535,530), lid=0x3A2416, iris=0xE8A33D),
  'elf':         dict(eyes=[(390,480,55,55),(595,510,55,55)], nose=(482,528), mouth=(440,538,522,568), lid=0x7E756D, iris=0x6FB04A),
  'frost':       dict(eyes=[(380,455,58,58),(610,430,55,58)], nose=(505,482), mouth=(463,495,550,525), lid=0x4A4672, iris=0x6CB4EE),
- 'cocoa':       dict(eyes=[(360,365,62,62),(595,390,62,62)], nose=(470,425), mouth=(418,445,512,475), lid=0xB89AA4, iris=0xF2C14E),
+ 'cocoa':       dict(eyes=[(360,365,62,62),(595,390,62,62)], nose=(470,425), mouth=(418,445,512,475), lid=0xB89AA4, iris=0xF2C14E, two_tone=True),
  'midnight':    dict(eyes=[(360,460,62,62),(615,455,62,62)], nose=(490,498), mouth=(450,515,532,545), lid=0xE2A6D0, iris=0xFFC94D),
 }
 SC = 0.95; CAN = 1280
@@ -52,9 +52,6 @@ def matte(img):
         # a coloured background (White): its soft floor shadow is the same hue, only darker
         ch = f / np.maximum(f.sum(2, keepdims=True), 1); bch = bg / bg.sum()
         shadow = (np.abs(ch - bch).max(2) < 0.012) & (g < bg.mean() + 2)
-        # under the paws: anything peach-coloured is the shadow
-        yy = np.arange(H)[:, None] > H * 0.86
-        shadow |= yy & ((f[..., 2] - f[..., 0]) > 22)
         d = np.where(shadow, 0, d); flat |= shadow
     low = ((d < 14) & flat).astype(np.uint8)
     low = cv2.morphologyEx(low, cv2.MORPH_OPEN, np.ones((3, 3), np.uint8))
@@ -75,6 +72,18 @@ def matte(img):
     with np.errstate(divide='ignore', invalid='ignore'):
         col = bg + (f - bg) / np.maximum(a, 1e-3)[..., None]
     col = np.where(a[..., None] > 0.05, np.clip(col, 0, 255), f)
+    if bg.min() < 235:
+        # White on peach: near the floor, how white a pixel is says how much cat it is (the paws pick up peach shading,
+        # so a hard peach cut left jagged paws)
+        yy = (np.arange(H)[:, None] > H * 0.80).astype(np.float32)
+        yy = cv2.GaussianBlur(np.repeat(yy, W, 1), (0, 0), 6)
+        chroma = f[..., 2] - f[..., 0]
+        bchroma = bg[2] - bg[0]
+        cat = np.clip((bchroma * 0.80 - chroma) / (bchroma * 0.45), 0, 1)
+        a = a * (1 - yy) + np.minimum(a, cat) * yy
+        # its colour there: the paw's own colour with the peach taken back out
+        lift = np.clip(f + np.array([1.0, 0.45, 0.0]) * chroma[..., None] * 0.35, 0, 255)
+        col = np.where((yy[..., None] > 0.01) & (a[..., None] > 0.02), col * (1 - yy[..., None]) + lift * yy[..., None], col)
     return col, a, bg
 
 def to_canvas(rgba, cx, floor):
@@ -85,8 +94,14 @@ def rgba(col, a):
     c = np.clip(col, 0, 255).astype(np.uint8); c[a8 == 0] = 0   # nothing stored where it is see-through (smaller files)
     return np.dstack([c, a8])
 
-def elem(box, anchor, dst_anchor, scale, shape, tint=None, mode='diff', div=50, minarea=150, solidify=False, hue=None):
+def elem(box, anchor, dst_anchor, scale, shape, tint=None, mode='diff', div=50, minarea=150, solidify=False, hue=None, largest=False):
     col, a, o = extract2(sheet, box, pad=6, mode=mode, div=div, shape=shape, minarea=minarea)
+    if largest:
+        # only the eye itself, not the whisker and liner bits beside it
+        k_, lb_, st_, _ = cv2.connectedComponentsWithStats((a > 0.25).astype(np.uint8))
+        if k_ > 2:
+            keep = (lb_ == 1 + np.argmax(st_[1:, 4])).astype(np.uint8)
+            a = a * cv2.GaussianBlur(cv2.dilate(keep, np.ones((5, 5), np.uint8)).astype(np.float32), (0, 0), 1.0)
     if solidify:
         m = (a > 0.35).astype(np.uint8); cn, _ = cv2.findContours(m, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE)
         f = np.zeros_like(m); cv2.drawContours(f, cn, -1, 1, -1); a = np.maximum(a, cv2.GaussianBlur(f.astype(np.float32), (0, 0), 1.0))
@@ -97,19 +112,23 @@ def elem(box, anchor, dst_anchor, scale, shape, tint=None, mode='diff', div=50, 
     return col, a, o, anchor, dst_anchor, scale, tint
 
 def render_elems(shape_hw, elems):
-    colacc = np.zeros(shape_hw + (3,), np.float32); aacc = np.zeros(shape_hw, np.float32)
-    for col, a, o, anc, dst, sc, tint in elems:
-        h, w = a.shape; nw, nh = int(w * sc), int(h * sc)
-        c2 = cv2.resize(col, (nw, nh), interpolation=cv2.INTER_CUBIC); a2 = np.clip(cv2.resize(a, (nw, nh), interpolation=cv2.INTER_CUBIC), 0, 1)
+    """composite sheet elements onto a canvas: each is scaled (and turned by `rot` degrees) about its anchor"""
+    H, W = shape_hw
+    colacc = np.zeros((H, W, 3), np.float32); aacc = np.zeros((H, W), np.float32)
+    for e in elems:
+        col, a, o, anc, dst, sc, tint = e[:7]; rot = e[7] if len(e) > 7 else 0.0
         if tint is not None:
-            L = c2.mean(2, keepdims=True) / 255.0; t = np.array(tint, np.float32)[None, None, :]
-            c2 = np.clip(t * (0.8 + 0.5 * L) if t.mean() > 150 else t * (0.55 + 0.9 * L), 0, 255)
-        ox = int(round(dst[0] - (anc[0] - o[0]) * sc)); oy = int(round(dst[1] - (anc[1] - o[1]) * sc))
-        sl = (slice(oy, oy + nh), slice(ox, ox + nw))
-        A = a2; ca = colacc[sl]; aa = aacc[sl]
-        outa = A + aa * (1 - A)
-        colacc[sl] = np.where(outa[..., None] > 0, (c2 * A[..., None] + ca * aa[..., None] * (1 - A[..., None])) / np.maximum(outa, 1e-4)[..., None], 0)
-        aacc[sl] = outa
+            L = col.mean(2, keepdims=True) / 255.0; t = np.array(tint, np.float32)[None, None, :]
+            col = np.clip(t * (0.8 + 0.5 * L) if t.mean() > 150 else t * (0.55 + 0.9 * L), 0, 255)
+        th = np.deg2rad(rot); A = sc * np.array([[np.cos(th), -np.sin(th)], [np.sin(th), np.cos(th)]], np.float32)
+        loc = np.array([anc[0] - o[0], anc[1] - o[1]], np.float32)
+        t2 = np.array(dst, np.float32) - A @ loc
+        M = np.hstack([A, t2[:, None]]).astype(np.float32)
+        c2 = cv2.warpAffine(col.astype(np.float32), M, (W, H), flags=cv2.INTER_CUBIC, borderValue=0)
+        A2 = np.clip(cv2.warpAffine(a.astype(np.float32), M, (W, H), flags=cv2.INTER_CUBIC, borderValue=0), 0, 1)
+        outa = A2 + aacc * (1 - A2)
+        colacc = np.where(outa[..., None] > 0, (c2 * A2[..., None] + colacc * aacc[..., None] * (1 - A2[..., None])) / np.maximum(outa, 1e-4)[..., None], 0)
+        aacc = outa
     return colacc, aacc
 
 def tail_split(A, eyes):
@@ -151,14 +170,29 @@ for n in names:
     c = C[n]
     img = cv2.imread(SRC + n + '.png')
     col, A, bg = matte(img)
+    if n == 'siamese':
+        # the pale floor shadow under the dark paws is not cat
+        f_ = img.astype(np.float32); g_ = f_.mean(2); warm = f_[..., 2] - f_[..., 0]
+        yy = cv2.GaussianBlur(np.repeat((np.arange(img.shape[0])[:, None] > img.shape[0] * 0.86).astype(np.float32), img.shape[1], 1), (0, 0), 5)
+        pale = np.clip((g_ - 200) / 20, 0, 1) * np.clip((16 - warm) / 10, 0, 1)   # light and grey, unlike the cream fur
+        # right under the dark paws anything light is the floor shadow
+        low = cv2.GaussianBlur(np.repeat((np.arange(img.shape[0])[:, None] > img.shape[0] * 0.945).astype(np.float32), img.shape[1], 1), (0, 0), 3)
+        pale = np.maximum(pale, low * np.clip((g_ - 150) / 25, 0, 1))
+        A = A * (1 - yy * pale)
     H, W = A.shape
     E = c['eyes']
+    # each painted eye with its liner and lashes (found from how far it is from the fur round it), never the blush below
+    src8 = np.clip(col, 0, 255).astype(np.uint8)
+    def eye_area(e, grow):
+        m = eye_mask(src8, e, grow) | (ellmask((H, W), e[:2], e[2], e[3], pad=grow) > 0)
+        m[e[1] + e[3] + grow + 4:] = 0
+        return m
     em = np.zeros((H, W), np.uint8)
-    for (x, y, rx, ry) in E: em |= ellmask((H, W), (x, y), rx, ry, pad=16)
-    x0, y0, x1, y1 = c['mouth']; mm = boxmask((H, W), (x0, y0, x1, y1), pad=6)
-    fx = int((E[0][0] + E[1][0]) / 2); ey = int(min(E[0][1], E[1][1]))
-    grain = (fx - 45, ey - 140, fx + 45, ey - 80)
-    base = fill(np.clip(col, 0, 255).astype(np.uint8), em | mm, grain_src_box=grain).astype(np.float32)
+    for e in E: em |= eye_area(e, 12)
+    x0, y0, x1, y1 = c['mouth']; mm = (boxmask((H, W), (x0, y0, x1, y1), pad=6) > 0).astype(np.uint8)
+    fx = int((E[0][0] + E[1][0]) / 2)
+    # paint the eyes and mouth out with a smooth fill and fine fur grain (no copied stripes, no streaks)
+    base = smooth_fill(src8, em | mm, two_tone=c.get('two_tone', False)).astype(np.float32)
     ys_, xs_ = np.where(A > 0.9)
     floor = ys_.max() - 6
     cx = fx
@@ -186,21 +220,24 @@ for n in names:
     tail_a = np.maximum.reduce([A * tf, A * cv2.GaussianBlur(under, (0, 0), 2), A * cv2.GaussianBlur(tailfull * (1 - head), (0, 0), 1.5)])
     body_a = A * (1 - tf)
     # eye and mouth layers from the cat itself
-    ef = cv2.GaussianBlur(ellmask((H, W), E[0][:2], *E[0][2:], pad=5) | ellmask((H, W), E[1][:2], *E[1][2:], pad=5), (0, 0), 2.5) / 255.0
+    ef = cv2.GaussianBlur((eye_area(E[0], 4) | eye_area(E[1], 4)).astype(np.float32), (0, 0), 2.5)
     mf = cv2.GaussianBlur(boxmask((H, W), (x0, y0, x1, y1), pad=4).astype(np.float32), (0, 0), 2.5) / 255.0
     # painted faces from the Glow style sheet, scaled to this cat's eyes
     sc_p = sp / 213.0; sc_m = sp / 205.0; sc_s = sp / 214.0
     dy = np.mean([e[3] for e in E]) / 80.0
     nose = c['nose']; lid = bgr(c['lid']); iris = bgr(c['iris'])
+    # Painted heads lean a little, so their eyes sit at different heights. The drawn faces keep only a third of that
+    # difference and turn with it, so the pair reads level but still follows the head.
+    my = (E[0][1] + E[1][1]) / 2; keep = 0.35
+    ly = [my + keep * (e[1] - my) for e in E]
+    rot = float(np.degrees(np.arctan2(ly[1] - ly[0], E[1][0] - E[0][0])))
     purr = render_elems((H, W), [
-        elem((90, 405, 210, 450), (150, 428), (E[0][0], E[0][1] + 8 * dy), sc_p, 'box', tint=lid, mode='ink', div=40),
-        elem((305, 405, 425, 450), (363, 428), (E[1][0], E[1][1] + 8 * dy), sc_p, 'box', tint=lid, mode='ink', div=40)])
+        elem((90, 405, 210, 450), (150, 428), (E[0][0], ly[0] + 8 * dy), sc_p, 'box', tint=lid, mode='ink', div=40) + (rot,),
+        elem((305, 405, 425, 450), (363, 428), (E[1][0], ly[1] + 8 * dy), sc_p, 'box', tint=lid, mode='ink', div=40) + (rot,)])
     meow = render_elems((H, W), [elem((719, 462, 800, 528), (760, 462), (nose[0], nose[1] + 12), sc_m * 0.8, 'ellipse', solidify=True)])
     shush_e = render_elems((H, W), [
-        elem((1098, 410, 1226, 492), (1162, 451), (E[0][0], E[0][1] + 10 * dy), sc_s, 'ellipse', div=40, minarea=400, solidify=True, hue=iris),
-        elem((1311, 410, 1441, 492), (1376, 451), (E[1][0], E[1][1] + 10 * dy), sc_s, 'ellipse', div=40, minarea=400, solidify=True, hue=iris),
-        elem((1185, 375, 1225, 410), (1162, 451), (E[0][0], E[0][1] + 10 * dy), sc_s, 'box', tint=lid, mode='ink', div=40, minarea=60),
-        elem((1315, 375, 1355, 410), (1376, 451), (E[1][0], E[1][1] + 10 * dy), sc_s, 'box', tint=lid, mode='ink', div=40, minarea=60)])
+        elem((1098, 410, 1226, 492), (1162, 451), (E[0][0], ly[0] + 10 * dy), sc_s, 'ellipse', div=40, minarea=400, solidify=True, hue=iris, largest=True) + (rot,),
+        elem((1311, 410, 1441, 492), (1376, 451), (E[1][0], ly[1] + 10 * dy), sc_s, 'ellipse', div=40, minarea=400, solidify=True, hue=iris, largest=True) + (rot,)])
     shush_m = render_elems((H, W), [elem((1226, 470, 1308, 540), (1268, 470), (nose[0], nose[1] + 10), sc_s * 0.8, 'ellipse', solidify=True)])
     L = {'body': rgba(base, body_a), 'tail': rgba(col, tail_a), 'eyes': rgba(col, ef * A), 'mouth': rgba(col, mf * A),
          'purr': rgba(*purr), 'meow': rgba(*meow), 'shush_eyes': rgba(*shush_e), 'shush_mouth': rgba(*shush_m)}

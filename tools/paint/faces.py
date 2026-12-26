@@ -95,3 +95,78 @@ def iris_hue_shift(col, a, target_bgr, sat_min=60):
     out[:,:,1]=np.clip(hsv[:,:,1]*(0.4+0.6*th[1]/255+0.0),0,255)
     rgb_new=cv2.cvtColor(out.astype(np.uint8),cv2.COLOR_HSV2BGR).astype(np.float32)
     return col*(1-w[...,None])+rgb_new*w[...,None]
+def eye_mask(img, e, grow=10):
+    """the painted eye with its liner and lashes: pixels near the eye that are far from the fur colour around it"""
+    H, W = img.shape[:2]; x, y, rx, ry = e
+    lab = cv2.cvtColor(img, cv2.COLOR_BGR2LAB).astype(np.float32)
+    ring = cv2.ellipse(np.zeros((H, W), np.uint8), (x, y), (rx + 48, ry + 48), 0, 0, 360, 1, -1) - \
+           cv2.ellipse(np.zeros((H, W), np.uint8), (x, y), (rx + 30, ry + 30), 0, 0, 360, 1, -1)
+    fur = lab[ring > 0]
+    med = np.median(fur, 0); spread = np.percentile(np.abs(fur - med).sum(1), 80)
+    d = np.abs(lab - med).sum(1 if False else 2)
+    search = cv2.ellipse(np.zeros((H, W), np.uint8), (x, y), (rx + 34, ry + 34), 0, 0, 360, 1, -1)
+    m = ((d > spread * 1.6 + 12) & (search > 0)).astype(np.uint8)
+    m |= cv2.ellipse(np.zeros((H, W), np.uint8), (x, y), (rx - 4, ry - 4), 0, 0, 360, 1, -1)
+    m = cv2.morphologyEx(m, cv2.MORPH_CLOSE, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (9, 9)))
+    n, lb, st, _ = cv2.connectedComponentsWithStats(m)
+    m = (lb == lb[y, x]).astype(np.uint8)
+    cn, _ = cv2.findContours(m, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE)
+    f = np.zeros_like(m); cv2.drawContours(f, cn, -1, 1, -1)
+    return cv2.dilate(f, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * grow + 1,) * 2))
+def membrane(sub, m, iters_small=600, iters=300):
+    """smooth fill of the pixels in m from the pixels round them (Laplace relaxation, coarse then fine)"""
+    h, w = m.shape
+    out = cv2.inpaint(np.clip(sub, 0, 255).astype(np.uint8), m.astype(np.uint8), 5, cv2.INPAINT_TELEA).astype(np.float32)
+    s = 4
+    small = cv2.resize(out, (w // s, h // s), interpolation=cv2.INTER_AREA)
+    ms = cv2.resize(m.astype(np.uint8), (w // s, h // s), interpolation=cv2.INTER_NEAREST) > 0
+    ms = cv2.dilate(ms.astype(np.uint8), np.ones((3, 3), np.uint8)) > 0
+    for _ in range(iters_small):
+        b = cv2.blur(small, (3, 3)); small[ms] = b[ms]
+    up = cv2.resize(small, (w, h), interpolation=cv2.INTER_CUBIC)
+    mm = cv2.dilate(m.astype(np.uint8), np.ones((9, 9), np.uint8)) > 0
+    out[mm] = up[mm]; out[~m] = sub[~m]
+    for _ in range(iters):
+        b = cv2.blur(out, (3, 3)); out[m] = b[m]
+    return out
+
+def smooth_fill(img, hole, margin=60, two_tone=False):
+    """fill `hole` with a smooth membrane from its edge (no streaks), then add fine fur grain like the fur around it.
+    two_tone: the fur round the hole is two colours with a clear edge (Cocoa's black and white), so each colour is
+    filled on its own and the edge is carried across instead of blurring into grey"""
+    H, W = hole.shape
+    ys, xs = np.where(hole)
+    X0, Y0 = max(xs.min() - margin, 0), max(ys.min() - margin, 0); X1, Y1 = min(xs.max() + margin, W), min(ys.max() + margin, H)
+    sub = img[Y0:Y1, X0:X1].astype(np.float32); m = hole[Y0:Y1, X0:X1] > 0
+    h, w = m.shape
+    if two_tone:
+        lum = sub.mean(2)
+        ringk = (cv2.dilate(m.astype(np.uint8), np.ones((31, 31), np.uint8)) > 0) & ~m
+        thr, _ = cv2.threshold(np.clip(lum[ringk], 0, 255).astype(np.uint8).reshape(-1, 1), 0, 255, cv2.THRESH_BINARY + cv2.THRESH_OTSU)
+        light = (cv2.GaussianBlur(lum, (0, 0), 2) > thr) & ~m
+        # which colour each hole pixel takes: the light/dark map carried smoothly across the hole, with a soft edge
+        side = membrane(np.dstack([light.astype(np.float32) * 255] * 3), m, 800, 400)[..., 0] / 255
+        side = np.clip((cv2.GaussianBlur(side, (0, 0), 2) - 0.5) * 5 + 0.5, 0, 1)
+        out_l = membrane(sub, m | ~light, 1500, 600)
+        out_d = membrane(sub, m | light, 1500, 600)
+        out = sub.copy()
+        out[m] = (out_l * side[..., None] + out_d * (1 - side[..., None]))[m]
+    else:
+        out = membrane(sub, m)
+    # fur grain matched to the ring of fur round the hole
+    ring = (cv2.dilate(m.astype(np.uint8), np.ones((41, 41), np.uint8)) > 0) & ~(cv2.dilate(m.astype(np.uint8), np.ones((11, 11), np.uint8)) > 0)
+    hp = sub - cv2.GaussianBlur(sub, (0, 0), 2.5)
+    lum = hp.mean(2)
+    # robust spread, so whiskers crossing the ring don't make the grain coarse
+    sd = float(1.4826 * np.median(np.abs(lum[ring] - np.median(lum[ring])))) if ring.sum() > 50 else 3.0
+    rng = np.random.default_rng(7)
+    n = rng.standard_normal((h, w)).astype(np.float32)
+    n = cv2.GaussianBlur(n, (0, 0), sigmaX=0.8, sigmaY=2.4)
+    n = n / (n.std() + 1e-6) * sd
+    mf = cv2.GaussianBlur(m.astype(np.float32), (0, 0), 3)
+    grain = np.dstack([n] * 3) * (out / np.maximum(out.mean(2, keepdims=True), 1))
+    out = out + grain * mf[..., None]
+    res = img.astype(np.float32).copy()
+    blend = cv2.GaussianBlur(cv2.dilate(m.astype(np.uint8), np.ones((5, 5), np.uint8)).astype(np.float32), (0, 0), 2)[..., None]
+    res[Y0:Y1, X0:X1] = sub * (1 - blend) + out * blend
+    return np.clip(res, 0, 255).astype(np.uint8)

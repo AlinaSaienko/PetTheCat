@@ -162,18 +162,18 @@ struct Painted {
         "blue": Painted(eyes: [(72.2, 96.2), (128.0, 102.1)], half: 14.5, hinge: (165.6, 213.5),
                        tail: [(189.3, 125.2), (186.7, 144.2), (179.7, 163.2), (181.6, 182.2), (179.6, 201.2), (174.0, 220.2)],
                        ears: [(53.2, 29.2), (169.5, 48.5)], nose: (97.2, 109.2)),
-        "siamese": Painted(eyes: [(73.9, 110.4), (126.1, 103.3)], half: 14.7, hinge: (154.6, 205.7),
-                       tail: [(184.4, 129.4), (180.9, 148.4), (174.9, 167.4), (172.6, 186.4), (169.1, 205.4), (159.6, 224.4)],
-                       ears: [(32.0, 49.5), (141.2, 28.5)], nose: (100.0, 115.2)),
+        "siamese": Painted(eyes: [(73.9, 110.7), (126.1, 103.5)], half: 14.7, hinge: (154.6, 205.9),
+                       tail: [(184.4, 129.7), (180.9, 148.7), (174.9, 167.7), (172.6, 186.7), (169.1, 205.7), (159.4, 224.7)],
+                       ears: [(32.0, 49.8), (141.2, 28.8)], nose: (100.0, 115.4)),
         "ginger": Painted(eyes: [(71.3, 105.0), (129.0, 105.0)], half: 15.2, hinge: (167.7, 239.6),
                        tail: [(191.8, 124.0), (184.1, 143.0), (185.1, 162.0), (183.6, 181.0), (180.0, 200.0), (172.9, 219.0)],
                        ears: [(41.5, 39.2), (153.0, 34.0)], nose: (101.2, 115.6)),
         "black": Painted(eyes: [(70.3, 102.4), (129.7, 111.8)], half: 15.1, hinge: (160.2, 239.6),
                        tail: [(190.6, 130.9), (186.2, 149.9), (180.4, 168.9), (180.3, 187.8), (176.1, 206.8), (163.6, 225.8)],
                        ears: [(53.5, 28.0), (176.8, 45.5)], nose: (97.6, 117.1)),
-        "white": Painted(eyes: [(73.9, 121.8), (126.1, 114.7)], half: 13.1, hinge: (156.0, 239.6),
-                       tail: [(181.5, 140.8), (179.4, 159.8), (172.9, 178.8), (172.1, 197.8), (168.5, 216.8)],
-                       ears: [(32.8, 61.0), (147.8, 45.5)], nose: (99.5, 127.0)),
+        "white": Painted(eyes: [(73.9, 120.2), (126.1, 113.0)], half: 13.1, hinge: (156.0, 239.6),
+                       tail: [(181.5, 139.2), (179.4, 158.2), (172.9, 177.2), (172.1, 196.2), (168.5, 215.2)],
+                       ears: [(32.8, 59.4), (147.8, 43.9)], nose: (99.5, 125.4)),
         "greytabby": Painted(eyes: [(73.6, 102.8), (126.4, 108.8)], half: 13.4, hinge: (156.3, 239.6),
                        tail: [(183.8, 130.9), (182.2, 149.9), (174.0, 168.9), (173.4, 187.8), (170.9, 206.8), (161.5, 225.8)],
                        ears: [(55.0, 36.8), (165.2, 52.2)], nose: (98.3, 118.3)),
@@ -293,11 +293,14 @@ extension CatArt {
             into.drawLayer { a in
                 a.draw(layer(part), in: frame)
                 a.blendMode = .multiply
+                // only the outfit's own box is coloured: a fill over the whole picture left a faint line at its top
+                // and bottom edges (part-covered edge pixels that the mask below doesn't clear)
+                let area = Path(CGRect(x: sp(box.minX - 4, 0).x, y: top - 4 * k, width: (box.width + 8) * k, height: bottom - top + 8 * k))
                 if colors.count > 1 {
-                    a.fill(Path(frame), with: .linearGradient(Gradient(colors: colors), startPoint: CGPoint(x: frame.midX, y: top),
-                                                              endPoint: CGPoint(x: frame.midX, y: bottom)))
+                    a.fill(area, with: .linearGradient(Gradient(colors: colors), startPoint: CGPoint(x: frame.midX, y: top),
+                                                       endPoint: CGPoint(x: frame.midX, y: bottom)))
                 } else {
-                    a.fill(Path(frame), with: .color(colors.first ?? .white))
+                    a.fill(area, with: .color(colors.first ?? .white))
                 }
                 a.blendMode = .destinationIn
                 a.draw(layer(part), in: frame)
