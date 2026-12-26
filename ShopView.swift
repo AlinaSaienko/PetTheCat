@@ -1234,6 +1234,7 @@ struct CozyCornerView: View {
             VStack(alignment: .leading, spacing: 14) {
                 preview
                 tabs
+                    .onAppear { if !schedule.cozyOpen(tab), let first = schedule.cozyParts.first { tab = first } }
                 if tab == "rooms" { MagicRoomNote(store: store, cat: cat, pickingRoom: true) }
                 LazyVGrid(columns: columns, spacing: 10) {
                     if tab == "rooms" {
@@ -1312,10 +1313,15 @@ struct CozyCornerView: View {
 
     private func bounce() { toyTapped = Date() }
 
+    /// only the parts of the Corner on sale
+    private var cornerTabs: [(String, String)] {
+        ([("rooms", "Rooms")] + CozySpot.allCases.map { ($0.rawValue, $0.title) }).filter { schedule.cozyOpen($0.0) }
+    }
+
     private var tabs: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 6) {
-                ForEach([("rooms", "Rooms")] + CozySpot.allCases.map { ($0.rawValue, $0.title) }, id: \.0) { t in
+                ForEach(cornerTabs, id: \.0) { t in
                     Button(t.1) { tab = t.0 }
                         .font(.system(size: 14, weight: t.0 == tab ? .heavy : .bold))
                         .foregroundColor(t.0 == tab ? Palette.cream : Palette.ink)
@@ -1539,7 +1545,7 @@ struct StoreView: View {
 
     private var tabs: some View {
         HStack(spacing: 2) {
-            ForEach(StoreTab.allCases) { t in
+            ForEach(StoreTab.allCases.filter { $0 != .corner || !schedule.cozyParts.isEmpty }) { t in
                 let on = t == tab
                 Button { go(t) } label: {
                     VStack(spacing: 3) {
@@ -1583,7 +1589,7 @@ struct StoreView: View {
             return store.totalUnopened > 0
                 || schedule.shopSeries().contains { schedule.isOnSale($0) && !store.shopSeen($0) }
         case .magic: return false
-        case .corner: return !store.cozyData.anySetUp
+        case .corner: return !schedule.cozyParts.isEmpty && !store.cozyData.anySetUp
         case .treats: return !store.dailyVisit().collected
         }
     }
@@ -1594,6 +1600,7 @@ struct StoreView: View {
 /// Only things the player already owns: a tap puts them on. Each page ends with a way into the store for more.
 struct StyleSheet: View {
     @ObservedObject var store: CollectionStore
+    @ObservedObject var schedule = SaleSchedule.shared
     let cat: Breed
     /// opens the store on a tab (and in the Corner tab on "rooms" or a spot)
     var onStore: (StoreTab, String) -> Void
@@ -1668,7 +1675,8 @@ struct StyleSheet: View {
     private var pages: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 6) {
-                ForEach([("magic", "Magic"), ("rooms", "Room")] + CozySpot.allCases.map { ($0.rawValue, $0.title) }, id: \.0) { p in
+                ForEach([("magic", "Magic")] + ([("rooms", "Room")] + CozySpot.allCases.map { ($0.rawValue, $0.title) })
+                            .filter { schedule.cozyOpen($0.0) }, id: \.0) { p in
                     Button(p.1) { page = p.0 }
                         .font(.system(size: 14, weight: p.0 == page ? .heavy : .bold))
                         .foregroundColor(p.0 == page ? Palette.cream : Palette.ink)

@@ -315,6 +315,16 @@ final class SaleSchedule: ObservableObject {
         return windows[s.id]?.startsAt.map { $0 <= now } ?? false
     }
 
+    /// Cozy Corner parts on sale: "rooms" or a spot ("bed", "climb", "toy", "wall", "floor"), each a row
+    /// "cozy_<part>" in series_sales. Nothing is on sale until the backend says so. Debug builds follow the backend
+    /// too (unlike box series), so a build from Xcode shows exactly what players see.
+    func cozyOpen(_ part: String, now: Date = Date()) -> Bool {
+        windows?["cozy_" + part]?.isOpen(at: now) ?? false
+    }
+    func cozyOpen(_ spot: CozySpot) -> Bool { cozyOpen(spot.rawValue) }
+    /// the Corner's parts on sale, in the order the store shows them
+    var cozyParts: [String] { (["rooms"] + CozySpot.allCases.map(\.rawValue)).filter { cozyOpen($0) } }
+
     /// paid series the shop shows, in release order
     func shopSeries(now: Date = Date()) -> [Series] {
         Catalog.paid.filter { Self.showsEverySeries || isOnSale($0, now: now) }
