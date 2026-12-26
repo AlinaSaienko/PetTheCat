@@ -600,6 +600,25 @@ final class CopyVariantTests: XCTestCase {
         }
     }
 
+    func testCozyThingsKeepClearOfTheBed() {
+        for size in [CGSize(width: 390, height: 844), CGSize(width: 375, height: 667), CGSize(width: 430, height: 932)] {
+            for bed in CozyItem.on(.bed) {
+                let bf = CozyLayout.frame(bed, in: size)
+                for spot in [CozySpot.wall, .floor, .toy] {
+                    for i in CozyItem.on(spot) {
+                        let f = CozyLayout.frame(i, in: size, bed: bed)
+                        XCTAssertFalse(f.intersects(bf), "\(i.id) touches \(bed.id) at \(size)")
+                        XCTAssertGreaterThan(f.height, 20, "\(i.id) with \(bed.id) at \(size)")
+                        XCTAssertLessThanOrEqual(f.maxY, size.height * 0.876, i.id)
+                    }
+                }
+                let floorThing = CozyLayout.frame(CozyItem.on(.floor)[0], in: size, bed: bed)
+                let toy = CozyLayout.frame(CozyItem.on(.toy)[0], in: size, bed: bed)
+                XCTAssertFalse(floorThing.intersects(toy), bed.id)
+            }
+        }
+    }
+
     func testCozyItemsHaveArtAndSpots() {
         XCTAssertEqual(CozyItem.all.count, 35)
         XCTAssertEqual(Set(CozyItem.all.map(\.id)).count, 35)
