@@ -25,3 +25,7 @@ almost and purr cover the same area. The `_eyes` layers hold only the eye itself
 
 Face parts are saved as the box px 384…896 × 320…768 of the 1280 px canvas (`FACE` in paint.py, `faceBox` in GlowArt.swift);
 body, tail and the accent layers are the whole canvas.
+
+Glow Fluff: `python3 glow.py` cuts the same in-between faces for the six Glow cats (`glow_<id>_…`) from their edited
+pictures (Figma page "Glow Fluff eye closing"), and `purr` again with fur, so it covers the open eyes. Their other face parts
+were only cropped to the same box. Check with `python3 preview.py glow_peach`.
