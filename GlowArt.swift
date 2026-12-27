@@ -414,7 +414,7 @@ extension CatArt {
         } else if look.steps {
             // open → half closed → almost closed → closed. Near each edge the next picture fades in over the one before;
             // the edges keep clear of the values where `open` rests while a spot is petted (ears: 0.23).
-            let edges: [CGFloat] = [0.78, 0.42, 0.12], fade: CGFloat = 0.08
+            let edges: [CGFloat] = [0.78, 0.42, 0.12], fade: CGFloat = 0.04
             func step(_ i: Int, _ l: GraphicsContext) {
                 switch i {
                 case 0: eyes(l, "eyes")
