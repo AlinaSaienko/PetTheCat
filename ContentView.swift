@@ -11,6 +11,8 @@ struct ContentView: View {
 
     @State private var intensity: CGFloat = 0
     @State private var irritation: CGFloat = 0
+    /// painted cats: how far the eyes are open, 1…0 (see moveLids)
+    @State private var lids: CGFloat = 1
     @State private var squish: CGFloat = 0
     @State private var lean = CGPoint.zero
     @State private var leanTarget = CGPoint.zero
@@ -90,7 +92,7 @@ struct ContentView: View {
     private var art: CatArt {
         CatArt(breed: breed, placement: cozy ? .room : .screen, intensity: intensity, irritation: irritation, squish: squish, lean: lean,
                touching: touching, zone: zone, phase: phase, tailPhase: tailPhase, clock: clock, meow: meowTimer > 0,
-               meowStart: meowTimer > Self.meowTime - 0.07 || meowTimer < 0.07, words: words,
+               meowStart: meowTimer > Self.meowTime - 0.05 || meowTimer < 0.05, lids: breed.glow?.steps == true ? lids : nil, words: words,
                onDark: colorScheme == .dark, quietJoy: magic != nil, noShadow: roomItems[.bed] != nil)
     }
 
@@ -199,6 +201,7 @@ struct ContentView: View {
             .animation(.easeInOut(duration: 0.2), value: introSeries?.id)
         }
         .onReceive(timer) { _ in tick() }
+        .task(id: breed.id) { await FaceArt.prepare(breed.glow) }
         .onAppear { checkBoxes() }
         .onChange(of: scenePhase) { p in
             if p == .active { checkBoxes() } else { hush() }
@@ -547,6 +550,7 @@ struct ContentView: View {
         releaseFinger()
         intensity = 0
         irritation = 0
+        lids = 1
         words = []
         sparkles = []
         sparkleTrail = 0
@@ -560,6 +564,15 @@ struct ContentView: View {
         touching = false
         zone = nil
         lastPoint = nil
+    }
+
+    /// The eyes of the painted cats close soon after the purr starts and open soon after the finger leaves,
+    /// quicker than the purr itself builds up and fades. On the ears, where the purr stays low, they stay almost closed.
+    private func moveLids() {
+        var goal: CGFloat = touching ? 1 - intensity * 2.4 : 1 - max(0, intensity - 0.3) * 1.4
+        if touching, let z = zone, z.profile.cap < 0.6 { goal = max(goal, 0.25) }
+        goal = min(1, max(0, goal))
+        lids += min(0.05, max(-0.05, goal - lids))   // at most a third of a second from open to closed
     }
 
     private func tick() {
@@ -588,6 +601,7 @@ struct ContentView: View {
             irritation = max(0, irritation - 0.012)
             leanTarget = .zero
         }
+        moveLids()
         let target: CGFloat = touching ? (0.3 + 0.7 * intensity) * (1 - irritation * 0.8) : 0
         squish += (target - squish) * 0.10
         lean.x += (leanTarget.x - lean.x) * 0.12

@@ -88,6 +88,8 @@ def matte(img):
         col = np.where((yy[..., None] > 0.01) & (a[..., None] > 0.02), col * (1 - yy[..., None]) + lift * yy[..., None], col)
     return col, a, bg
 
+# face parts are saved as this box of the canvas only, so the app loads them fast (faceBox in GlowArt.swift)
+FACE = (384, 320, 896, 768)
 def to_canvas(rgba, cx, floor):
     M = np.float32([[SC, 0, 640 - cx * SC], [0, SC, 1088 - floor * SC]])
     return cv2.warpAffine(rgba, M, (CAN, CAN), flags=cv2.INTER_CUBIC, borderMode=cv2.BORDER_CONSTANT, borderValue=(0, 0, 0, 0))
@@ -265,7 +267,13 @@ for n in names:
         L['accent'] = rgba(g3, mf2 * body_a)
         L['tail_accent'] = rgba(g3, mf2 * tail_a)
         print(n, 'accent px', int(m.sum()))
-    for k2, v in L.items(): cv2.imwrite(f'{OUT}paint_{n}_{k2}.png', to_canvas(v, cx, floor))
+    for k2, v in L.items():
+        im = to_canvas(v, cx, floor)
+        if k2 not in ('body', 'tail', 'accent', 'tail_accent'):
+            x0, y0, x1, y1 = FACE; rest = im[..., 3].copy(); rest[y0:y1, x0:x1] = 0
+            assert not rest.any(), f'{n}_{k2} reaches outside FACE'
+            im = im[y0:y1, x0:x1]
+        cv2.imwrite(f'{OUT}paint_{n}_{k2}.png', im)
     d = lambda p: [round((p[0] - cx) * SC / 4 + 100, 1), round((p[1] - floor) * SC / 4 + 242, 1)]
     # where the tail leaves the body: the bottom of the gap, a little lower and inside
     lx = dict(line)[gap_low]

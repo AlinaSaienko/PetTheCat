@@ -16,7 +16,11 @@ def load(path):
 def art(n):
     import glob; f=glob.glob(f'{R}Assets.xcassets/{n}.imageset/*')
     f=[x for x in f if not x.endswith('.json')][0]; return load(f)
-def layer(cat,part): return load(f'{R}GlowArt.xcassets/paint_{cat}_{part}.imageset/paint_{cat}_{part}.png')
+def layer(cat,part):
+    im=load(f'{R}GlowArt.xcassets/paint_{cat}_{part}.imageset/paint_{cat}_{part}.png')
+    if im.shape[0]==1280: return im
+    full=np.zeros((1280,1280,4),np.float32); full[320:768,384:896]=im   # face parts: FACE in tools/paint/paint.py
+    return full
 def over(dst,src,x,y,w,h,mask=None):
     w,h=int(round(w)),int(round(h))
     if w<=0 or h<=0: return

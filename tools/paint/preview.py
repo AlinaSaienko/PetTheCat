@@ -1,7 +1,11 @@
 """The app's faces side by side, drawn from the layers: normal, half closed, almost closed, purring, meow start, meowing, a little annoyed, annoyed, bare fur. → dbg/prev.png"""
 import sys, cv2, numpy as np
 L = '/home/user/pc/layers/'
-def ld(n, p): return cv2.imread(f'{L}paint_{n}_{p}.png', cv2.IMREAD_UNCHANGED).astype(np.float32) / 255
+def ld(n, p):
+    im = cv2.imread(f'{L}paint_{n}_{p}.png', cv2.IMREAD_UNCHANGED).astype(np.float32) / 255
+    if im.shape[0] == 1280: return im
+    full = np.zeros((1280, 1280, 4), np.float32); full[320:768, 384:896] = im   # FACE in paint.py
+    return full
 def over(dst, src): a = src[..., 3:4]; return dst * (1 - a) + src[..., :3] * a
 rows = []
 for n in sys.argv[1:]:

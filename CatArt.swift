@@ -280,6 +280,8 @@ struct CatArt {
     var meow = false
     /// the first and last moment of a meow, when the mouth is only a little open (painted cats)
     var meowStart = false
+    /// how far the eyes are open (1…0) while petting, worked out over time; nil = straight from the purr
+    var lids: CGFloat? = nil
     var words: [ComicWord] = []
     /// a flat grey shape for cats the player hasn't found yet
     var silhouette = false

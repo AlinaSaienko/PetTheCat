@@ -22,3 +22,6 @@ In-between faces: with `<id>_half.png`, `<id>_almost.png` (eyes closing), `<id>_
 (a little annoyed) in the same folder, paint.py also writes `half_lids`, `half_eyes`, `almost_lids`, `almost_eyes`,
 `meowstart`, `shhstart_eyes` and `shhstart_mouth`. The app fades open → half → almost → closed (`GlowLook.steps`), so half,
 almost and purr cover the same area. The `_eyes` layers hold only the eye itself, for the hue turn.
+
+Face parts are saved as the box px 384…896 × 320…768 of the 1280 px canvas (`FACE` in paint.py, `faceBox` in GlowArt.swift);
+body, tail and the accent layers are the whole canvas.

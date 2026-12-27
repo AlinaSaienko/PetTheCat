@@ -12,7 +12,8 @@ import UIKit
 //   Glow Fluff: tools/glow/render.html → glow_<id>_…   Wild Cubs: Figma AI art cut into layers → cubs_<id>_…
 //   Classic + Christmas (1.4): Figma AI art cut into layers by tools/paint/paint.py → paint_<id>_…
 // Each layer covers the design area x −60…260, y −30…290 (room for the blur, so no edge shows); the cat sits on the floor at
-// y ≈ 242, centred on x = 100. Here we place, squish, blink and sway those layers.
+// y ≈ 242, centred on x = 100. The painted cats' face parts are only the face box of that area (GlowLook.faceBox), so they load fast.
+// Here we place, squish, blink and sway those layers.
 
 struct GlowLook {
     /// image name part: "peach" → glow_peach_body …
@@ -48,6 +49,8 @@ struct GlowLook {
     var nose: CGPoint? = nil
     /// has the painted in-between faces (half_, almost_, meowstart, shhstart_), so its face changes in steps
     var steps = false
+    /// the part of the design area that the face pictures cover, if not all of it
+    var faceBox: CGRect? = nil
 
     /// average eye height (the head zones are worked out from it)
     var eyeY: CGFloat { eyes.map(\.y).reduce(0, +) / CGFloat(max(1, eyes.count)) }
@@ -222,7 +225,9 @@ extension Breed {
                           eyes: pts(m.eyes), eyeHalf: m.half,
                           tail: pts(m.tail), ears: pts(m.ears),
                           accent: m.accent.map { CGRect(x: $0.0, y: $0.1, width: $0.2 - $0.0, height: $0.3 - $0.1) },
-                          nose: CGPoint(x: m.nose.0, y: m.nose.1), steps: true)
+                          nose: CGPoint(x: m.nose.0, y: m.nose.1), steps: true,
+                          // px 384…896 × 320…768 of the 1280 px layers (tools/paint/paint.py, FACE)
+                          faceBox: CGRect(x: 36, y: 50, width: 128, height: 112))
         return b
     }
 }
@@ -286,8 +291,10 @@ extension CatArt {
         func sp(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: ox + (x - 100) * k, y: g.floorY + (y - 242) * k) }
         let frame = CGRect(origin: sp(-60, -30), size: CGSize(width: 320 * k, height: 320 * k))
         func layer(_ part: String) -> GraphicsContext.ResolvedImage {
-            ctx.resolve(Image("\(look.prefix)_\(look.asset)_\(part)"))
+            let name = "\(look.prefix)_\(look.asset)_\(part)"
+            return ctx.resolve(FaceArt.image(name) ?? Image(name))
         }
+        let face = look.faceBox.map { CGRect(origin: sp($0.minX, $0.minY), size: CGSize(width: $0.width * k, height: $0.height * k)) } ?? frame
         // A later copy of a painted Christmas cat: its outfit parts (grey in the accent layers) take the copy's
         // colour, or its gradient from top to bottom of those parts (Uncommon and up; Midnight Star's aurora).
         func tintAccent(_ into: GraphicsContext, _ part: String) {
@@ -383,11 +390,11 @@ extension CatArt {
         //   meowing = eyes + meow (open mouth) · annoyed = shush_eyes + shush_mouth
         // painted cats go through their in-between faces on the way (look.steps)
         let blinkT = clock.truncatingRemainder(dividingBy: 4.3)
-        let halfBlink = look.steps ? 0.11 : 0.07   // a little slower with steps, so the lids are seen moving
+        let halfBlink = look.steps ? 0.09 : 0.07   // a little slower with steps, so the lids are seen moving
         let blink: CGFloat = blinkT < halfBlink * 2 ? CGFloat(abs(blinkT - halfBlink) / halfBlink) : 1
         let annoyed = irritation > (look.steps ? 0.62 : 0.5)
-        let bothered = look.steps && !annoyed && irritation > 0.3   // on the way to annoyed, and back
-        let open = max(0, 1 - intensity * 1.4) * blink
+        let bothered = look.steps && !annoyed && irritation > 0.42   // on the way to annoyed, and back
+        let open = (lids ?? max(0, 1 - intensity * 1.4)) * blink
         // a later copy's eye colour (hue turn); Uncommon and up: the second eye has its own colour
         let eyeXs = look.eyes.map { sp($0.x, 0).x }
         func column(_ i: Int) -> CGRect {
@@ -397,12 +404,12 @@ extension CatArt {
         }
         func eyes(_ l: GraphicsContext, _ part: String) {
             let h1 = breed.tint?.hue, h2 = breed.tint?.hue2 ?? h1
-            guard h1 != nil else { l.draw(layer(part), in: frame); return }
+            guard h1 != nil else { l.draw(layer(part), in: face); return }
             for i in look.eyes.indices {
                 l.drawLayer { e in
                     e.clip(to: Path(column(i)))
                     if let h = i == 0 ? h1 : h2 { e.addFilter(.hueRotation(.degrees(h))) }
-                    e.draw(layer(part), in: frame)
+                    e.draw(layer(part), in: face)
                 }
             }
         }
@@ -418,9 +425,9 @@ extension CatArt {
             func step(_ i: Int, _ l: GraphicsContext) {
                 switch i {
                 case 0: eyes(l, "eyes")
-                case 1: l.draw(layer("half_lids"), in: frame); eyes(l, "half_eyes")
-                case 2: l.draw(layer("almost_lids"), in: frame); eyes(l, "almost_eyes")
-                default: l.draw(layer("purr"), in: frame)
+                case 1: l.draw(layer("half_lids"), in: face); eyes(l, "half_eyes")
+                case 2: l.draw(layer("almost_lids"), in: face); eyes(l, "almost_eyes")
+                default: l.draw(layer("purr"), in: face)
                 }
             }
             let now = edges.filter { open <= $0 - fade / 2 }.count   // steps fully reached
@@ -431,7 +438,7 @@ extension CatArt {
                 next.drawLayer { l in step(now + 1, l) }
             }
         } else if open < 0.15 {
-            c.draw(layer("purr"), in: frame)
+            c.draw(layer("purr"), in: face)
         } else if open >= 0.98 {
             c.drawLayer { l in eyes(l, "eyes") }   // fully open: no lid, so the soft eye glow stays round
         } else {
@@ -455,7 +462,46 @@ extension CatArt {
         }
         let mouth = annoyed ? "shush_mouth" : bothered ? "shhstart_mouth"
             : meow ? (meowStart && look.steps ? "meowstart" : "meow") : "mouth"
-        c.draw(layer(mouth), in: frame)
+        c.draw(layer(mouth), in: face)
+    }
+}
+
+/// The face pictures of the cat on the pet screen, unpacked ahead of time. Without this each one was unpacked in the
+/// middle of the animation the first time it showed, and the face changed late.
+enum FaceArt {
+    private static var ready: [String: Image] = [:]
+    private static var cat = ""
+    private static let lock = NSLock()
+
+    static func image(_ name: String) -> Image? {
+        lock.lock(); defer { lock.unlock() }
+        return ready[name]
+    }
+
+    static func prepare(_ look: GlowLook?) async {
+        guard let look, look.steps, begin(look.asset) else { return }
+        let names = ["eyes", "mouth", "purr", "meow", "shush_eyes", "shush_mouth", "half_lids", "half_eyes", "almost_lids",
+                     "almost_eyes", "meowstart", "shhstart_eyes", "shhstart_mouth"].map { "\(look.prefix)_\(look.asset)_\($0)" }
+        let asset = look.asset
+        await Task.detached(priority: .userInitiated) {
+            var done: [String: Image] = [:]
+            for n in names { if let img = UIImage(named: n)?.preparingForDisplay() { done[n] = Image(uiImage: img) } }
+            finish(asset, done)
+        }.value
+    }
+
+    /// false if this cat's pictures are there already (or on their way)
+    private static func begin(_ asset: String) -> Bool {
+        lock.lock(); defer { lock.unlock() }
+        guard cat != asset else { return false }
+        cat = asset
+        ready = [:]   // one cat at a time, to keep memory low
+        return true
+    }
+
+    private static func finish(_ asset: String, _ done: [String: Image]) {
+        lock.lock(); defer { lock.unlock() }
+        if cat == asset { ready = done }   // unless another cat was picked meanwhile
     }
 }
 
