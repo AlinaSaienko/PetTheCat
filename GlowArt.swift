@@ -7,12 +7,12 @@ import UIKit
 // in layers: <prefix>_<id>_tail, <prefix>_<id>_body (paws, nose, whiskers, and fur where the eyes and mouth are)
 // and the face parts: _eyes, _mouth, _purr (closed eyes), _meow (open mouth), _shush_eyes and _shush_mouth.
 // Glow Fluff also has a soft halo, glow_<id>_glow.
-// The painted classic and Christmas cats also have in-between faces: _half_ and _almost_ (eyes closing, each in _lids and _eyes),
+// Glow Fluff and the painted classic and Christmas cats also have in-between faces: _half_ and _almost_ (eyes closing, each in _lids and _eyes),
 // _meowstart (mouth just opening), _shhstart_eyes and _shhstart_mouth (a little annoyed).
 //   Glow Fluff: tools/glow/render.html → glow_<id>_…   Wild Cubs: Figma AI art cut into layers → cubs_<id>_…
 //   Classic + Christmas (1.4): Figma AI art cut into layers by tools/paint/paint.py → paint_<id>_…
 // Each layer covers the design area x −60…260, y −30…290 (room for the blur, so no edge shows); the cat sits on the floor at
-// y ≈ 242, centred on x = 100. The painted cats' face parts are only the face box of that area (GlowLook.faceBox), so they load fast.
+// y ≈ 242, centred on x = 100. Their face parts are only the face box of that area (GlowLook.faceBox), so they load fast.
 // Here we place, squish, blink and sway those layers.
 
 struct GlowLook {
@@ -51,6 +51,8 @@ struct GlowLook {
     var steps = false
     /// the part of the design area that the face pictures cover, if not all of it
     var faceBox: CGRect? = nil
+    /// px 384…896 × 320…768 of the 1280 px layers (FACE in tools/paint/paint.py and glow.py)
+    static let croppedFace = CGRect(x: 36, y: 50, width: 128, height: 112)
 
     /// average eye height (the head zones are worked out from it)
     var eyeY: CGFloat { eyes.map(\.y).reduce(0, +) / CGFloat(max(1, eyes.count)) }
@@ -98,7 +100,7 @@ extension Breed {
                           tailSwing: 0.5,
                           eyes: eyes.map { CGPoint(x: $0.0, y: $0.1) }, eyeHalf: half,
                           tail: tail.map { CGPoint(x: $0.0, y: $0.1) },
-                          petSparkles: sparkles)
+                          petSparkles: sparkles, steps: true, faceBox: GlowLook.croppedFace)
         return b
     }
 
@@ -226,8 +228,7 @@ extension Breed {
                           tail: pts(m.tail), ears: pts(m.ears),
                           accent: m.accent.map { CGRect(x: $0.0, y: $0.1, width: $0.2 - $0.0, height: $0.3 - $0.1) },
                           nose: CGPoint(x: m.nose.0, y: m.nose.1), steps: true,
-                          // px 384…896 × 320…768 of the 1280 px layers (tools/paint/paint.py, FACE)
-                          faceBox: CGRect(x: 36, y: 50, width: 128, height: 112))
+                          faceBox: GlowLook.croppedFace)
         return b
     }
 }
@@ -388,7 +389,7 @@ extension CatArt {
         // the face is drawn on top of the body in layers:
         //   normal = eyes + mouth · purring = purr (closed ^ ^ eyes) + mouth
         //   meowing = eyes + meow (open mouth) · annoyed = shush_eyes + shush_mouth
-        // painted cats go through their in-between faces on the way (look.steps)
+        // Glow Fluff and painted cats go through their in-between faces on the way (look.steps)
         let blinkT = clock.truncatingRemainder(dividingBy: 4.3)
         let halfBlink = look.steps ? 0.09 : 0.07   // a little slower with steps, so the lids are seen moving
         let blink: CGFloat = blinkT < halfBlink * 2 ? CGFloat(abs(blinkT - halfBlink) / halfBlink) : 1

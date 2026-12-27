@@ -126,6 +126,23 @@ def opening(orig, im, fur, E, sat, bright):
         print('   eye colour', int(hue), 'found', int(iris.sum()), 'shift %d' % shift)
     return im, cv2.dilate(out, EL(1))
 
+def step_faces(orig, P, E, mouth, mm, mbox, mp, fur):
+    """the in-between faces, and the closed-eyes picture with its area, now covering the open eyes too.
+    P: lined-up pictures; mm, mbox: round the mouth and the mouth itself; mp: where the closed eyes differ; fur: the picture without eyes"""
+    # The app dissolves open → half → almost → closed, each drawn over the one before,
+    # so these three cover the same area, the open eyes included.
+    mc = mp.copy()
+    for k in ('half', 'almost'): mc |= changed(orig, P[k], E, mouth) & (1 - mm)
+    for x, y, rx, ry in E: cv2.ellipse(mc, (x, y), (rx + 8, ry + 8), 0, 0, 360, 1, -1)
+    L = {}
+    for k in ('half', 'almost'):
+        im, eye = opening(orig, match(orig, P[k], mc), fur, E, *((90, 60) if k == 'half' else (60, 110))); eye = soft(eye, 1.0)
+        L[k + '_eyes'], L[k + '_lids'] = (im, eye), (im, soft(mc))
+    ws = cv2.dilate(changed(orig, P['meowstart'], E, mouth) & mm, EL(2)) | mbox
+    L['meowstart'] = (match(orig, P['meowstart'], ws), soft(ws))
+    L['shhstart_eyes'], L['shhstart_mouth'] = angry(orig, P['shhstart'], E, mouth, mbox, fur)
+    return L, match(orig, P['purr'], mc), mc
+
 def own_faces(orig, folder, n, E, mouth, smooth_fill):
     """layers in source px: {name: (colour, alpha)}, and the picture with plain fur in place of the eyes"""
     P = {k: aligned(orig, f'{folder}/{n}_{k}.png', E, mouth) for k in ('purr', 'meow', 'annoyed') + STEPS if os.path.exists(f'{folder}/{n}_{k}.png')}
@@ -153,19 +170,8 @@ def own_faces(orig, folder, n, E, mouth, smooth_fill):
     meow = match(orig, P['meow'], mw)
     L = {'meow': (meow, soft(mw))}
     L['shush_eyes'], L['shush_mouth'] = angry(orig, P['annoyed'], E, mouth, mbox, fur)
-    mc = mp
     if all(k in P for k in STEPS):
-        # The app dissolves open → half → almost → closed, each drawn over the one before,
-        # so these three cover the same area, the open eyes included.
-        ms = {k: changed(orig, P[k], E, mouth) & (1 - mm) for k in ('half', 'almost')}
-        mc = mp | ms['half'] | ms['almost']
-        for x, y, rx, ry in E: cv2.ellipse(mc, (x, y), (rx + 8, ry + 8), 0, 0, 360, 1, -1)
-        purr = match(orig, P['purr'], mc)
-        for k in ('half', 'almost'):
-            im, eye = opening(orig, match(orig, P[k], mc), fur, E, *((90, 60) if k == 'half' else (60, 110))); eye = soft(eye, 1.0)
-            L[k + '_eyes'], L[k + '_lids'] = (im, eye), (im, soft(mc))
-        ws = cv2.dilate(changed(orig, P['meowstart'], E, mouth) & mm, EL(2)) | mbox
-        L['meowstart'] = (match(orig, P['meowstart'], ws), soft(ws))
-        L['shhstart_eyes'], L['shhstart_mouth'] = angry(orig, P['shhstart'], E, mouth, mbox, fur)
-    L['purr'] = (purr, soft(mc))
+        S, purr, mp = step_faces(orig, P, E, mouth, mm, mbox, mp, fur)
+        L.update(S)
+    L['purr'] = (purr, soft(mp))
     return L, base
