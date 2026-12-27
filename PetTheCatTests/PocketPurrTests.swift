@@ -49,9 +49,11 @@ final class BoxRollerTests: XCTestCase {
     /// every one must be in the app.
     func testEveryPaintedLayerIsInTheApp() {
         let face = ["body", "tail", "eyes", "mouth", "purr", "meow", "shush_eyes", "shush_mouth"]
+        let steps = ["half_lids", "half_eyes", "almost_lids", "almost_eyes", "meowstart", "shhstart_eyes", "shhstart_mouth"]
         for b in Breed.all {
             let look = b.glow!
-            for part in face + (look.halo ? ["glow"] : []) + (look.accent != nil ? ["accent", "tail_accent"] : []) {
+            for part in face + (look.halo ? ["glow"] : []) + (look.accent != nil ? ["accent", "tail_accent"] : [])
+                + (look.steps ? steps : []) {
                 let name = "\(look.prefix)_\(look.asset)_\(part)"
                 XCTAssertNotNil(UIImage(named: name, in: Bundle(for: CollectionStore.self), with: nil), name)
             }

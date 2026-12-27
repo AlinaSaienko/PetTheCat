@@ -17,3 +17,8 @@ Own faces: put a cat's `<id>_purr.png`, `<id>_meow.png` and `<id>_annoyed.png` (
 in the OWN folder and paint.py uses them instead of the Glow Fluff parts (own.py). It lines each up with the approved
 picture and stops if the cat itself moved. The fur round annoyed eyes is in `shush_mouth`, so that the hue turn of
 later copies colours only the eyes.
+
+In-between faces: with `<id>_half.png`, `<id>_almost.png` (eyes closing), `<id>_meowstart.png` and `<id>_shhstart.png`
+(a little annoyed) in the same folder, paint.py also writes `half_lids`, `half_eyes`, `almost_lids`, `almost_eyes`,
+`meowstart`, `shhstart_eyes` and `shhstart_mouth`. The app fades open → half → almost → closed (`GlowLook.steps`), so half,
+almost and purr cover the same area. The `_eyes` layers hold only the eye itself, for the hue turn.

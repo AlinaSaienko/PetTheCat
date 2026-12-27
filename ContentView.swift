@@ -31,6 +31,7 @@ struct ContentView: View {
     @State private var voiceTimer: Double = 0
     /// seconds left with the mouth open after a meow
     @State private var meowTimer: Double = 0
+    private static let meowTime = 0.55
     /// Glow Fluff: sparkles flying out from under the finger
     @State private var sparkles: [PetSparkle] = []
     /// finger travel since the last sparkle (points)
@@ -88,7 +89,8 @@ struct ContentView: View {
     /// the cat as it looks right now (drawing + hit-testing live in CatArt.swift)
     private var art: CatArt {
         CatArt(breed: breed, placement: cozy ? .room : .screen, intensity: intensity, irritation: irritation, squish: squish, lean: lean,
-               touching: touching, zone: zone, phase: phase, tailPhase: tailPhase, clock: clock, meow: meowTimer > 0, words: words,
+               touching: touching, zone: zone, phase: phase, tailPhase: tailPhase, clock: clock, meow: meowTimer > 0,
+               meowStart: meowTimer > Self.meowTime - 0.07 || meowTimer < 0.07, words: words,
                onDark: colorScheme == .dark, quietJoy: magic != nil, noShadow: roomItems[.bed] != nil)
     }
 
@@ -340,7 +342,7 @@ struct ContentView: View {
         squish = 0.8
         if toy.id == "jingle" { purr.play(.jingle) }
         purr.say(.mrrow, cat: breed.id)
-        meowTimer = 0.55
+        meowTimer = Self.meowTime
         addWord(["Pounce!", "Mrrp!", "Got it!", "Again!"].randomElement()!, angry: false)
     }
 
@@ -678,7 +680,7 @@ struct ContentView: View {
             if voiceTimer <= 0 {
                 let sound = complaint()
                 purr.say(sound, cat: breed.id)
-                meowTimer = 0.55
+                meowTimer = Self.meowTime
                 addWord(sound.word, angry: true)
                 voiceTimer = 1.0
             } else {

@@ -7,6 +7,8 @@ import UIKit
 // in layers: <prefix>_<id>_tail, <prefix>_<id>_body (paws, nose, whiskers, and fur where the eyes and mouth are)
 // and the face parts: _eyes, _mouth, _purr (closed eyes), _meow (open mouth), _shush_eyes and _shush_mouth.
 // Glow Fluff also has a soft halo, glow_<id>_glow.
+// The painted classic and Christmas cats also have in-between faces: _half_ and _almost_ (eyes closing, each in _lids and _eyes),
+// _meowstart (mouth just opening), _shhstart_eyes and _shhstart_mouth (a little annoyed).
 //   Glow Fluff: tools/glow/render.html → glow_<id>_…   Wild Cubs: Figma AI art cut into layers → cubs_<id>_…
 //   Classic + Christmas (1.4): Figma AI art cut into layers by tools/paint/paint.py → paint_<id>_…
 // Each layer covers the design area x −60…260, y −30…290 (room for the blur, so no edge shows); the cat sits on the floor at
@@ -44,6 +46,8 @@ struct GlowLook {
     var accent: CGRect? = nil
     /// nose centre, design units (Reindeer's nose glows)
     var nose: CGPoint? = nil
+    /// has the painted in-between faces (half_, almost_, meowstart, shhstart_), so its face changes in steps
+    var steps = false
 
     /// average eye height (the head zones are worked out from it)
     var eyeY: CGFloat { eyes.map(\.y).reduce(0, +) / CGFloat(max(1, eyes.count)) }
@@ -218,7 +222,7 @@ extension Breed {
                           eyes: pts(m.eyes), eyeHalf: m.half,
                           tail: pts(m.tail), ears: pts(m.ears),
                           accent: m.accent.map { CGRect(x: $0.0, y: $0.1, width: $0.2 - $0.0, height: $0.3 - $0.1) },
-                          nose: CGPoint(x: m.nose.0, y: m.nose.1))
+                          nose: CGPoint(x: m.nose.0, y: m.nose.1), steps: true)
         return b
     }
 }
@@ -377,9 +381,12 @@ extension CatArt {
         // the face is drawn on top of the body in layers:
         //   normal = eyes + mouth · purring = purr (closed ^ ^ eyes) + mouth
         //   meowing = eyes + meow (open mouth) · annoyed = shush_eyes + shush_mouth
+        // painted cats go through their in-between faces on the way (look.steps)
         let blinkT = clock.truncatingRemainder(dividingBy: 4.3)
-        let blink: CGFloat = blinkT < 0.14 ? CGFloat(abs(blinkT - 0.07) / 0.07) : 1
-        let annoyed = irritation > 0.5
+        let halfBlink = look.steps ? 0.11 : 0.07   // a little slower with steps, so the lids are seen moving
+        let blink: CGFloat = blinkT < halfBlink * 2 ? CGFloat(abs(blinkT - halfBlink) / halfBlink) : 1
+        let annoyed = irritation > (look.steps ? 0.62 : 0.5)
+        let bothered = look.steps && !annoyed && irritation > 0.3   // on the way to annoyed, and back
         let open = max(0, 1 - intensity * 1.4) * blink
         // a later copy's eye colour (hue turn); Uncommon and up: the second eye has its own colour
         let eyeXs = look.eyes.map { sp($0.x, 0).x }
@@ -402,6 +409,27 @@ extension CatArt {
 
         if annoyed {
             c.drawLayer { l in eyes(l, "shush_eyes") }
+        } else if bothered {
+            c.drawLayer { l in eyes(l, "shhstart_eyes") }
+        } else if look.steps {
+            // open → half closed → almost closed → closed. Near each edge the next picture fades in over the one before;
+            // the edges keep clear of the values where `open` rests while a spot is petted (ears: 0.23).
+            let edges: [CGFloat] = [0.78, 0.42, 0.12], fade: CGFloat = 0.08
+            func step(_ i: Int, _ l: GraphicsContext) {
+                switch i {
+                case 0: eyes(l, "eyes")
+                case 1: l.draw(layer("half_lids"), in: frame); eyes(l, "half_eyes")
+                case 2: l.draw(layer("almost_lids"), in: frame); eyes(l, "almost_eyes")
+                default: l.draw(layer("purr"), in: frame)
+                }
+            }
+            let now = edges.filter { open <= $0 - fade / 2 }.count   // steps fully reached
+            c.drawLayer { l in step(now, l) }
+            if now < edges.count, open < edges[now] + fade / 2 {
+                var next = c
+                next.opacity = Double((edges[now] + fade / 2 - open) / fade)
+                next.drawLayer { l in step(now + 1, l) }
+            }
         } else if open < 0.15 {
             c.draw(layer("purr"), in: frame)
         } else if open >= 0.98 {
@@ -425,7 +453,9 @@ extension CatArt {
                 }
             }
         }
-        c.draw(layer(annoyed ? "shush_mouth" : meow ? "meow" : "mouth"), in: frame)
+        let mouth = annoyed ? "shush_mouth" : bothered ? "shhstart_mouth"
+            : meow ? (meowStart && look.steps ? "meowstart" : "meow") : "mouth"
+        c.draw(layer(mouth), in: frame)
     }
 }
 

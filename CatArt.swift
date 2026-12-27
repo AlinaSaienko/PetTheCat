@@ -278,6 +278,8 @@ struct CatArt {
     var clock: Double = 0
     /// the cat is saying a sound right now (Glow Fluff and Wild Cubs open their mouth)
     var meow = false
+    /// the first and last moment of a meow, when the mouth is only a little open (painted cats)
+    var meowStart = false
     var words: [ComicWord] = []
     /// a flat grey shape for cats the player hasn't found yet
     var silhouette = false
